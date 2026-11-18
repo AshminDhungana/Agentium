@@ -95,10 +95,9 @@ jobs:
 
       # ── Structured Logging Compliance (TODO 22.1.1) ────────────────────────────
       - name: Run logging compliance tests
-        working-directory: ./backend
         run: |
           pip install --upgrade pip setuptools wheel
-          pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+          pip install --no-cache-dir -r backend/requirements.txt -r backend/requirements-dev.txt
           pytest tests/unit/test_task_executor_logging.py tests/unit/test_workflow_executor_logging.py tests/unit/test_structured_formatter_compliance.py -v -o addopts="" --no-cov
         env:
           PYTHONPATH: ${{ github.workspace }}
