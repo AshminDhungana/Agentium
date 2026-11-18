@@ -1408,11 +1408,21 @@ def check_escalation_timeouts():
                         flag_modified(task, 'status_history')
                         escalated += 1
                         logger.info(
-                            f"⏰ Auto-escalated task {task.agentium_id} "
-                            f"after {elapsed:.0f}s (limit: {timeout}s)"
+                            "Task auto-escalated",
+                            task_id=task.agentium_id,
+                            elapsed_seconds=elapsed,
+                            timeout_seconds=timeout,
+                            step="check_escalation_timeouts",
+                            status="escalated",
                         )
                     except Exception as e:
-                        logger.warning(f"Failed to escalate task {task.agentium_id}: {e}")
+                        logger.warning(
+                            "Failed to escalate task",
+                            task_id=task.agentium_id,
+                            error=str(e),
+                            step="check_escalation_timeouts",
+                            status="failed",
+                        )
 
             if escalated:
                 db.commit()
@@ -1420,7 +1430,12 @@ def check_escalation_timeouts():
             return {"escalated": escalated, "checked": len(tasks)}
 
         except Exception as e:
-            logger.error(f"check_escalation_timeouts failed: {e}")
+            logger.error(
+                "check_escalation_timeouts failed",
+                error=str(e),
+                step="check_escalation_timeouts",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
