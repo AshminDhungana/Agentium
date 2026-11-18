@@ -611,14 +611,22 @@ def execute_task_async(self, task_id: str, agent_id: str):
 @celery_app.task(name="agentium.tasks.task_executor.daily_constitution_review")
 def daily_constitution_review():
     """Daily review of constitution by persistent council."""
-    logger.info("Running daily constitution review")
+    logger.info(
+        "Daily constitution review started",
+        step="daily_constitution_review",
+        status="started",
+    )
     return {"status": "completed"}
 
 
 @celery_app.task(name="agentium.tasks.task_executor.process_idle_tasks")
 def process_idle_tasks():
     """Process tasks when system is idle."""
-    logger.info("Processing idle tasks")
+    logger.info(
+        "Idle task processing started",
+        step="process_idle_tasks",
+        status="started",
+    )
     return {"status": "completed"}
 
 
