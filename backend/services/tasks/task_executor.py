@@ -1535,10 +1535,20 @@ def agent_heartbeat():
         try:
             from backend.services.self_healing_service import SelfHealingService
             result = SelfHealingService.update_heartbeats(db)
-            logger.info(f"💓 Heartbeat: updated {result['updated']} agents")
+            logger.info(
+                "Agent heartbeat updated",
+                updated_count=result['updated'],
+                step="agent_heartbeat",
+                status="completed",
+            )
             return result
         except Exception as e:
-            logger.error(f"agent_heartbeat failed: {e}")
+            logger.error(
+                "agent_heartbeat failed",
+                error=str(e),
+                step="agent_heartbeat",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1552,13 +1562,21 @@ def detect_crashed_agents():
             result = SelfHealingService.detect_crashed_agents(db)
             if result["detected"] > 0:
                 logger.warning(
-                    f"🚨 Crash detection: {result['detected']} crashed, "
-                    f"{result['recovered']} recovered"
+                    "Crash detection completed",
+                    detected=result['detected'],
+                    recovered=result['recovered'],
+                    step="detect_crashed_agents",
+                    status="completed",
                 )
             SelfHealingService.check_degradation_triggers(db)
             return result
         except Exception as e:
-            logger.error(f"detect_crashed_agents failed: {e}")
+            logger.error(
+                "detect_crashed_agents failed",
+                error=str(e),
+                step="detect_crashed_agents",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1572,10 +1590,21 @@ def self_diagnostic_daily():
             result = SelfHealingService.run_self_diagnostics(db)
             issues_count = len(result.get("issues", []))
             health_str = "HEALTHY" if issues_count == 0 else f"{issues_count} issue(s)"
-            logger.info(f"🔍 Self-diagnostic: {health_str}")
+            logger.info(
+                "Self-diagnostic completed",
+                issues_count=issues_count,
+                health_status=health_str,
+                step="self_diagnostic_daily",
+                status="completed",
+            )
             return result
         except Exception as e:
-            logger.error(f"self_diagnostic_daily failed: {e}")
+            logger.error(
+                "self_diagnostic_daily failed",
+                error=str(e),
+                step="self_diagnostic_daily",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1589,12 +1618,20 @@ def critical_path_guardian():
             result = SelfHealingService.protect_critical_path(db)
             if result["critical_tasks_found"] > 0:
                 logger.info(
-                    f"🛡️ Critical path: {result['critical_tasks_found']} critical tasks, "
-                    f"{result['ancestors_tagged']} ancestors tagged"
+                    "Critical path guardian completed",
+                    critical_tasks_found=result['critical_tasks_found'],
+                    ancestors_tagged=result['ancestors_tagged'],
+                    step="critical_path_guardian",
+                    status="completed",
                 )
             return result
         except Exception as e:
-            logger.error(f"critical_path_guardian failed: {e}")
+            logger.error(
+                "critical_path_guardian failed",
+                error=str(e),
+                step="critical_path_guardian",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1609,9 +1646,20 @@ def knowledge_consolidation():
     with get_task_db() as db:
         try:
             from backend.services.autonomous_learning import get_learning_engine
-            return get_learning_engine().decay_outdated_learnings(db)
+            result = get_learning_engine().decay_outdated_learnings(db)
+            logger.info(
+                "Knowledge consolidation completed",
+                step="knowledge_consolidation",
+                status="completed",
+            )
+            return result
         except Exception as e:
-            logger.error(f"knowledge_consolidation failed: {e}")
+            logger.error(
+                "Knowledge consolidation failed",
+                error=str(e),
+                step="knowledge_consolidation",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1622,9 +1670,20 @@ def performance_optimization():
     with get_task_db() as db:
         try:
             from backend.services.self_improvement_service import self_improvement_service
-            return self_improvement_service.optimize_performance(db)
+            result = self_improvement_service.optimize_performance(db)
+            logger.info(
+                "Performance optimization completed",
+                step="performance_optimization",
+                status="completed",
+            )
+            return result
         except Exception as e:
-            logger.error(f"performance_optimization failed: {e}")
+            logger.error(
+                "Performance optimization failed",
+                error=str(e),
+                step="performance_optimization",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1640,9 +1699,19 @@ def metrics_snapshot():
         try:
             from backend.services.predictive_scaling import predictive_scaling_service
             result = predictive_scaling_service.snapshot_metrics(db)
+            logger.info(
+                "Metrics snapshot completed",
+                step="metrics_snapshot",
+                status="completed",
+            )
             return {"status": "success", "snapshot": result}
         except Exception as e:
-            logger.error(f"metrics_snapshot failed: {e}")
+            logger.error(
+                "Metrics snapshot failed",
+                error=str(e),
+                step="metrics_snapshot",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1656,9 +1725,19 @@ def predictive_scale():
             predictive_scaling_service.enforce_token_budget_guard(db)
             predictions = predictive_scaling_service.get_predictions()
             predictive_scaling_service.evaluate_scaling(db, predictions)
+            logger.info(
+                "Predictive scale completed",
+                step="predictive_scale",
+                status="completed",
+            )
             return {"status": "success", "predictions": predictions}
         except Exception as e:
-            logger.error(f"predictive_scale failed: {e}")
+            logger.error(
+                "Predictive scale failed",
+                error=str(e),
+                step="predictive_scale",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1674,14 +1753,24 @@ def threshold_event_check():
         try:
             from backend.services.event_processor import EventProcessorService
             result = EventProcessorService.check_thresholds(db)
-            if result.get("fired", 0) > 0:
+            fired = result.get("fired", 0)
+            checked = result.get("checked", 0)
+            if fired > 0:
                 logger.info(
-                    f"⚡ Threshold check: {result['fired']} trigger(s) fired "
-                    f"out of {result['checked']} checked"
+                    "Threshold check completed",
+                    fired_count=fired,
+                    checked_count=checked,
+                    step="threshold_event_check",
+                    status="completed",
                 )
             return result
         except Exception as e:
-            logger.error(f"threshold_event_check failed: {e}")
+            logger.error(
+                "Threshold event check failed",
+                error=str(e),
+                step="threshold_event_check",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1693,14 +1782,24 @@ def external_api_poll():
         try:
             from backend.services.event_processor import EventProcessorService
             result = EventProcessorService.poll_external_apis(db)
-            if result.get("fired", 0) > 0:
+            fired = result.get("fired", 0)
+            polled = result.get("polled", 0)
+            if fired > 0:
                 logger.info(
-                    f"🔄 API poll: {result['fired']} change(s) detected "
-                    f"out of {result['polled']} polled"
+                    "External API poll completed",
+                    fired_count=fired,
+                    polled_count=polled,
+                    step="external_api_poll",
+                    status="completed",
                 )
             return result
         except Exception as e:
-            logger.error(f"external_api_poll failed: {e}")
+            logger.error(
+                "External API poll failed",
+                error=str(e),
+                step="external_api_poll",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1712,14 +1811,24 @@ def schedule_trigger_check():
         try:
             from backend.services.event_processor import EventProcessorService
             result = EventProcessorService.evaluate_schedule_triggers(db)
-            if result.get("fired", 0) > 0:
+            fired = result.get("fired", 0)
+            checked = result.get("checked", 0)
+            if fired > 0:
                 logger.info(
-                    f"🗓️ Schedule trigger check: {result['fired']} fire(s) "
-                    f"out of {result['checked']} checked"
+                    "Schedule trigger check completed",
+                    fired_count=fired,
+                    checked_count=checked,
+                    step="schedule_trigger_check",
+                    status="completed",
                 )
             return result
         except Exception as e:
-            logger.error(f"schedule_trigger_check failed: {e}")
+            logger.error(
+                "Schedule trigger check failed",
+                error=str(e),
+                step="schedule_trigger_check",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1736,20 +1845,39 @@ def anomaly_detection():
             from backend.services.monitoring_service import MonitoringService
             result = MonitoringService.detect_anomalies(db)
             if result["anomalies_detected"] > 0:
-                logger.warning(f"🔍 Anomaly detection: {result['anomalies_detected']} anomalies found")
+                logger.warning(
+                    "Anomaly detection completed",
+                    anomalies_detected=result['anomalies_detected'],
+                    step="anomaly_detection",
+                    status="completed",
+                )
                 for anomaly in result["anomalies"]:
                     try:
                         fix_result = MonitoringService.auto_remediate(anomaly, db)
                         if fix_result.get("remediated"):
                             logger.info(
-                                f"✅ Auto-remediated: {anomaly.get('pattern')} — "
-                                f"{fix_result.get('action_taken')}"
+                                "Auto-remediation completed",
+                                pattern=anomaly.get('pattern'),
+                                action_taken=fix_result.get('action_taken'),
+                                step="anomaly_detection",
+                                status="completed",
                             )
                     except Exception as e:
-                        logger.error(f"Auto-remediation failed for {anomaly}: {e}")
+                        logger.error(
+                            "Auto-remediation failed",
+                            anomaly=str(anomaly),
+                            error=str(e),
+                            step="anomaly_detection",
+                            status="failed",
+                        )
             return result
         except Exception as e:
-            logger.error(f"anomaly_detection failed: {e}")
+            logger.error(
+                "Anomaly detection failed",
+                error=str(e),
+                step="anomaly_detection",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1764,12 +1892,21 @@ def sla_monitor():
             for priority, data in result.get("sla_by_priority", {}).items():
                 if data.get("compliance_pct", 100) < 80.0 and data.get("total", 0) > 0:
                     logger.warning(
-                        f"⚠️ SLA breach: {priority} priority at {data['compliance_pct']}% "
-                        f"compliance ({data['breached']} breached)"
+                        "SLA breach detected",
+                        priority=priority,
+                        compliance_pct=data['compliance_pct'],
+                        breached_count=data['breached'],
+                        step="sla_monitor",
+                        status="breach",
                     )
             return result
         except Exception as e:
-            logger.error(f"sla_monitor failed: {e}")
+            logger.error(
+                "SLA monitor failed",
+                error=str(e),
+                step="sla_monitor",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1786,10 +1923,20 @@ def poll_wait_conditions():
             from backend.services.wait_poll_service import WaitPollService
             summary = WaitPollService.poll_all_active(db)
             if any(v > 0 for v in summary.values()):
-                logger.info(f"poll_wait_conditions: {summary}")
+                logger.info(
+                    "Poll wait conditions completed",
+                    summary=summary,
+                    step="poll_wait_conditions",
+                    status="completed",
+                )
             return summary
         except Exception as exc:
-            logger.error(f"poll_wait_conditions failed: {exc}", exc_info=True)
+            logger.error(
+                "Poll wait conditions failed",
+                error=str(exc),
+                step="poll_wait_conditions",
+                status="failed",
+            )
             return {"error": str(exc)}
 
 
@@ -1824,14 +1971,30 @@ def poll_execution_conditions():
                         summary["skipped"] += 1
                 except Exception as exc:
                     summary["errors"] += 1
-                    logger.error(f"Error evaluating EXECUTION WaitCondition {condition.agentium_id}: {exc}", exc_info=True)
+                    logger.error(
+                        "Error evaluating EXECUTION WaitCondition",
+                        condition_id=condition.agentium_id,
+                        error=str(exc),
+                        step="poll_execution_conditions",
+                        status="failed",
+                    )
 
             db.commit()
             if any(v > 0 for v in summary.values()):
-                logger.info(f"poll_execution_conditions: {summary}")
+                logger.info(
+                    "Poll execution conditions completed",
+                    summary=summary,
+                    step="poll_execution_conditions",
+                    status="completed",
+                )
             return summary
         except Exception as exc:
-            logger.error(f"poll_execution_conditions failed: {exc}", exc_info=True)
+            logger.error(
+                "Poll execution conditions failed",
+                error=str(exc),
+                step="poll_execution_conditions",
+                status="failed",
+            )
             return {"error": str(exc)}
 
 
@@ -1871,7 +2034,12 @@ def log_slow_query_summary_daily():
                 "summary": summary
             }
         except Exception as e:
-            logger.error(f"Error in log_slow_query_summary_daily: {e}")
+            logger.error(
+                "Log slow query summary failed",
+                error=str(e),
+                step="log_slow_query_summary_daily",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1905,10 +2073,22 @@ def decay_learnings():
                     after_state=result,
                 )
 
-            logger.info(f"📉 Learning decay completed: {result}")
+            logger.info(
+                "Learning decay completed",
+                decayed=result.get('decayed', 0),
+                pruned=result.get('pruned', 0),
+                backfilled=result.get('backfilled', 0),
+                step="decay_learnings",
+                status="completed",
+            )
             return result
         except Exception as e:
-            logger.error(f"decay_learnings failed: {e}")
+            logger.error(
+                "Learning decay failed",
+                error=str(e),
+                step="decay_learnings",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1949,10 +2129,16 @@ def update_citation_boosts():
                             ids_to_update.append(doc_id)
                             metas_to_update.append(meta)
                     if ids_to_update:
-                        collection.update(ids=ids_to_update, metadatas=metas_to_update)
+                        collection.update(ids=ids_to_update, metas=metas_to_update)
                         total_updated += len(ids_to_update)
                 except Exception as coll_exc:
-                    logger.debug(f"Phase 16.3: boost update skipped for {coll_key}: {coll_exc}")
+                    logger.debug(
+                        "Phase 16.3: boost update skipped for collection",
+                        collection=coll_key,
+                        error=str(coll_exc),
+                        step="update_citation_boosts",
+                        status="failed",
+                    )
 
             if total_updated > 0:
                 AuditLog.log(
@@ -1962,10 +2148,20 @@ def update_citation_boosts():
                     description=f"Phase 16.3: Updated citation_boost for {total_updated} ChromaDB documents",
                     after_state={"updated": total_updated},
                 )
-            logger.info(f"📊 Citation boost update completed: {total_updated} documents updated")
+            logger.info(
+                "Citation boost update completed",
+                total_updated=total_updated,
+                step="update_citation_boosts",
+                status="completed",
+            )
             return {"updated": total_updated}
         except Exception as e:
-            logger.error(f"update_citation_boosts failed: {e}")
+            logger.error(
+                "update_citation_boosts failed",
+                error=str(e),
+                step="update_citation_boosts",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -1986,10 +2182,20 @@ def cleanup_citation_edges():
                     description=f"Phase 16.3: Cleaned up {deleted} citation edges older than 90 days",
                     after_state={"deleted": deleted},
                 )
-            logger.info(f"🧹 Citation edge cleanup completed: {deleted} edges removed")
+            logger.info(
+                "Citation edge cleanup completed",
+                deleted=deleted,
+                step="cleanup_citation_edges",
+                status="completed",
+            )
             return {"deleted": deleted}
         except Exception as e:
-            logger.error(f"cleanup_citation_edges failed: {e}")
+            logger.error(
+                "cleanup_citation_edges failed",
+                error=str(e),
+                step="cleanup_citation_edges",
+                status="failed",
+            )
             return {"error": str(e)}
 
 
@@ -2080,10 +2286,8 @@ def detect_suspicious_patterns(self):
 
             # ── 3. Audit log — bulk insert ─────────────────────────────────────
             with get_task_db() as db:
-                now_ts = time.time()
-                db.bulk_save_objects([
-                    AuditLog(
-                        event_type="IP_AUTO_BLOCKED",
+                audit_entries = [
+                    AuditLog.log(
                         level=AuditLevel.WARNING,
                         category=AuditCategory.SECURITY,
                         actor_type="system",
@@ -2103,19 +2307,25 @@ def detect_suspicious_patterns(self):
                             "threshold": _BLOCK_THRESHOLD,
                             "ttl_seconds": _BLOCK_TTL_SECONDS,
                         },
-                        created_at=now_ts,
                     )
                     for ip, score in candidates
-                ])
+                ]
+                db.bulk_save_objects(audit_entries)
 
             logger.warning(
-                "Phase 17.1: auto-blocked %d IP(s): %s",
-                len(blocked),
-                ", ".join(blocked[:10]) + ("…" if len(blocked) > 10 else ""),
+                "Phase 17.1: auto-blocked IPs",
+                blocked_count=len(blocked),
+                blocked_ips=blocked[:10],
+                step="detect_suspicious_patterns",
+                status="completed",
             )
 
         else:
-            logger.debug("Phase 17.1: detect_suspicious_patterns — no IPs over threshold")
+            logger.debug(
+                "Phase 17.1: detect_suspicious_patterns — no IPs over threshold",
+                step="detect_suspicious_patterns",
+                status="completed",
+            )
 
         return {
             "blocked_ips": blocked,
@@ -2125,7 +2335,12 @@ def detect_suspicious_patterns(self):
         }
 
     except Exception as exc:
-        logger.error(f"detect_suspicious_patterns failed: {exc}")
+        logger.error(
+            "detect_suspicious_patterns failed",
+            error=str(exc),
+            step="detect_suspicious_patterns",
+            status="failed",
+        )
         raise self.retry(exc=exc)
     finally:
         try:
@@ -2166,10 +2381,20 @@ def chat_prune_task(self, dry_run: bool = False, override_inactivity_days: int =
             override_hard_delete_days=override_hard_delete_days,
             override_retain_count=override_retain_count,
         )
-        logger.info(f"chat_prune_task completed: {result}")
+        logger.info(
+            "chat_prune_task completed",
+            result=result,
+            step="chat_prune_task",
+            status="completed",
+        )
         return result
     except Exception as exc:
-        logger.error(f"chat_prune_task failed: {exc}")
+        logger.error(
+            "chat_prune_task failed",
+            error=str(exc),
+            step="chat_prune_task",
+            status="failed",
+        )
         raise self.retry(exc=exc)
 
 
@@ -2181,24 +2406,29 @@ def chat_prune_task(self, dry_run: bool = False, override_inactivity_days: int =
 def generate_auto_tools():
     """
     Weekly task to auto-generate tools from repeated usage patterns.
-    
+
     Calls SelfImprovementService.generate_auto_tools() which analyzes
     tool invocation patterns and creates composite tools for sequences
     executed >= 5 times with > 90% success rate.
-    
+
     Runs via Celery Beat (weekly).
-    
+
     Returns:
         Dict with tools_generated, patterns_analyzed, or error.
     """
     from backend.celery_app import BeatSessionLocal
-    
+
     db = BeatSessionLocal()
     try:
         from backend.services.self_improvement_service import self_improvement_service
         return self_improvement_service.generate_auto_tools(db)
     except Exception as exc:
-        logger.error(f"generate_auto_tools task failed: {exc}")
+        logger.error(
+            "generate_auto_tools task failed",
+            error=str(exc),
+            step="generate_auto_tools",
+            status="failed",
+        )
         return {"error": str(exc)}
     finally:
         db.close()

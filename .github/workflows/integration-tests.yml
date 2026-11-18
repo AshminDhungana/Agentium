@@ -93,6 +93,16 @@ jobs:
           detect-secrets scan --baseline .secrets.baseline --all-files
         # Exit code is non-zero if new secrets are found, failing the build.
 
+      # ── Structured Logging Compliance (TODO 22.1.1) ────────────────────────────
+      - name: Run logging compliance tests
+        working-directory: ./backend
+        run: |
+          pip install --upgrade pip setuptools wheel
+          pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+          pytest tests/unit/test_task_executor_logging.py tests/unit/test_workflow_executor_logging.py tests/unit/test_structured_formatter_compliance.py -v -o addopts="" --no-cov
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+
       - name: Install dependencies
         working-directory: ./backend
         run: |

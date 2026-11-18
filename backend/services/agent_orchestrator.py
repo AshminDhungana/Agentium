@@ -142,9 +142,12 @@ class AgentOrchestrator:
                         )
                     except StalledReasoningError as stall_exc:
                         logger.warning(
-                            f"execute_task: StalledReasoningError for task={getattr(task, 'agentium_id', '?')} agent={agent.agentium_id} (attempt {attempt + 1}/{max_retries}): {stall_exc}",
+                            "execute_task: StalledReasoningError",
                             task_id=getattr(task, "agentium_id", "?"), agent_id=agent.agentium_id,
-                            attempt=attempt + 1, max_retries=max_retries, status="stalled",
+                            attempt=attempt + 1, max_retries=max_retries,
+                            error=str(stall_exc),
+                            step="execute_task",
+                            status="stalled",
                         )
 
                         # Persist updated resume count before re-attempting or giving up
@@ -157,27 +160,41 @@ class AgentOrchestrator:
 
                         if attempt >= max_retries - 1:
                             logger.error(
-                                f"execute_task: max stall retries ({max_retries}) reached for task={getattr(task, 'agentium_id', '?')} — giving up.",
+                                "execute_task: max stall retries reached — giving up",
                                 task_id=getattr(task, "agentium_id", "?"), agent_id=agent.agentium_id,
+                                max_retries=max_retries,
+                                step="execute_task",
                                 status="max_retries_exceeded",
                             )
                             # Compress ethos one last time before giving up
                             try:
                                 agent.compress_ethos(db)
                             except Exception as compress_exc:
-                                logger.warning(f"execute_task: ethos compression failed: {compress_exc}", error=str(compress_exc))
+                                logger.warning(
+                                    "execute_task: ethos compression failed",
+                                    error=str(compress_exc),
+                                    step="execute_task",
+                                    status="failed",
+                                )
                             raise
 
                         # Compress ethos to shed bloat accumulated before the stall
                         try:
                             agent.compress_ethos(db)
                         except Exception as compress_exc:
-                            logger.warning(f"execute_task: ethos compression failed: {compress_exc}", error=str(compress_exc))
+                            logger.warning(
+                                "execute_task: ethos compression failed",
+                                error=str(compress_exc),
+                                step="execute_task",
+                                status="failed",
+                            )
 
                         logger.info(
-                            f"execute_task: resuming task={getattr(task, 'agentium_id', '?')} (attempt {attempt + 1}/{max_retries}) from checkpoint.",
+                            "execute_task: resuming task from checkpoint",
                             task_id=getattr(task, "agentium_id", "?"), agent_id=agent.agentium_id,
-                            attempt=attempt + 1, max_retries=max_retries, status="resuming",
+                            attempt=attempt + 1, max_retries=max_retries,
+                            step="execute_task",
+                            status="resuming",
                         )
                         # Loop continues to next attempt
 
@@ -352,7 +369,12 @@ class AgentOrchestrator:
                 try:
                     decision = await DecisionEngine().decide(source, raw_input, self.db)
                 except Exception as exc:
-                    logger.warning(f"DecisionEngine failed in process_intent: {exc}", error=str(exc), source_id=source_id)
+                    logger.warning(
+                        "DecisionEngine failed in process_intent",
+                        error=str(exc), source_id=source_id,
+                        step="process_intent",
+                        status="failed",
+                    )
                     decision = None
                 if decision is not None and decision.action in (
                     DecisionAction.CREATE_TASK, DecisionAction.SPAWN_AGENT,
@@ -403,7 +425,12 @@ class AgentOrchestrator:
                                     metadata=gov_result,
                                 )
                             except PermissionError as pe:
-                                logger.warning(f"Governance command rejected (no authority): {pe}", error=str(pe), source_id=source_id, action="governance_command")
+                                logger.warning(
+                                    "Governance command rejected (no authority)",
+                                    error=str(pe), source_id=source_id, action="governance_command",
+                                    step="process_intent",
+                                    status="failed",
+                                )
                                 # Fall through to normal routing below.
 
                 # Determine target
@@ -479,7 +506,12 @@ class AgentOrchestrator:
                     res = GovernanceCommandService.execute(gov, source_agent, self.db)
                     return self._decision_result(source_agent, "spawn_agent", {**res, "decision_id": decision.decision_id}, start)
         except PermissionError as pe:
-            logger.warning("Decision action rejected (no authority): %s", pe, error=str(pe), agent_id=source_agent.agentium_id, action="decision_action")
+            logger.warning(
+                "Decision action rejected (no authority)",
+                error=str(pe), agent_id=source_agent.agentium_id, action="decision_action",
+                step="execute_decision",
+                status="failed",
+            )
             return self._decision_result(source_agent, "rejected", {**{"error": str(pe)}, "decision_id": decision.decision_id}, start)
         return self._decision_result(source_agent, "reply", {"note": "no-op decision", "decision_id": decision.decision_id}, start)
 
@@ -520,8 +552,10 @@ class AgentOrchestrator:
                     choice = should_use_stealth_browser_with_runtime(url)
                     tool_name = choice.tool_name
                     logger.debug(
-                        f"_detect_tool_intent: browser route for {url!r} → {tool_name} ({choice.reason})",
-                        url=url, tool_name=tool_name, reason=choice.reason, agent_id=agent_id
+                        "_detect_tool_intent: browser route",
+                        url=url, tool_name=tool_name, reason=choice.reason, agent_id=agent_id,
+                        step="detect_tool_intent",
+                        status="completed",
                     )
 
                 tool = tool_registry.get_tool(tool_name)
@@ -577,9 +611,10 @@ class AgentOrchestrator:
                 if hostname:
                     register_stealth_domain(hostname)
                     logger.warning(
-                        f"_execute_tool_directly: bot-detection on {hostname} — "
-                        "registered as stealth domain, retrying with nodriver",
-                        hostname=hostname, tool_name=tool_name, agent_id=agent_id, status="bot_detected"
+                        "_execute_tool_directly: bot-detection — registered as stealth domain, retrying with nodriver",
+                        hostname=hostname, tool_name=tool_name, agent_id=agent_id,
+                        step="execute_tool_directly",
+                        status="bot_detected",
                     )
                     result = tool_svc.execute_tool(
                         tool_name="nodriver_navigate",
@@ -678,8 +713,10 @@ class AgentOrchestrator:
             code_template = dedent(raw_code).strip()
         except Exception as exc:
             logger.warning(
-                f"_handle_tool_creation_request: LLM code-gen failed for {agent_id}: {exc}",
-                agent_id=agent_id, tool_name=tool_name, error=str(exc)
+                "_handle_tool_creation_request: LLM code-gen failed",
+                agent_id=agent_id, tool_name=tool_name, error=str(exc),
+                step="handle_tool_creation_request",
+                status="failed",
             )
             return await self.escalate_to_council(
                 issue=f"Tool creation code-generation failed for {agent_id} (tool '{tool_name}'): {content}",
@@ -697,8 +734,10 @@ class AgentOrchestrator:
         validation = factory.validate_tool_code(code_template)
         if not validation["valid"]:
             logger.warning(
-                f"_handle_tool_creation_request: generated code invalid for {agent_id}: {validation['error']}",
-                agent_id=agent_id, tool_name=tool_name, error=validation["error"]
+                "_handle_tool_creation_request: generated code invalid",
+                agent_id=agent_id, tool_name=tool_name, error=validation["error"],
+                step="handle_tool_creation_request",
+                status="failed",
             )
             return await self.escalate_to_council(
                 issue=f"Tool creation generated unsafe code for {agent_id} (tool '{tool_name}'): {validation['error']}",
@@ -891,13 +930,17 @@ class AgentOrchestrator:
                     )
                     if spawned:
                         logger.info(
-                            f"Spawned critics for task {db_task_id}: {spawned}",
-                            task_id=db_task_id, lead_id=lead_id, spawned_critics=spawned, status="critics_spawned"
+                            "Spawned critics for task",
+                            task_id=db_task_id, lead_id=lead_id, spawned_critics=spawned,
+                            step="delegate_to_task",
+                            status="critics_spawned"
                         )
                     else:
                         logger.warning(
-                            f"No critics spawned for task {db_task_id} (type={task_type_str}) — review will auto-pass",
-                            task_id=db_task_id, task_type=task_type_str, status="no_critics"
+                            "No critics spawned for task — review will auto-pass",
+                            task_id=db_task_id, task_type=task_type_str,
+                            step="delegate_to_task",
+                            status="no_critics"
                         )
 
                 # Step 2: Build and route the message to the Task Agent
@@ -965,9 +1008,11 @@ class AgentOrchestrator:
 
                     if verdict == "reject":
                         logger.warning(
-                            f"Critic REJECTED output for task {db_task_id} (attempt {retry_count + 1}/{critic_service.DEFAULT_MAX_RETRIES}). Retrying…",
+                            "Critic REJECTED output for task — retrying",
                             task_id=db_task_id, attempt=retry_count + 1, max_retries=critic_service.DEFAULT_MAX_RETRIES,
-                            status="critic_rejected", blocking_type=blocking_type
+                            blocking_type=blocking_type,
+                            step="delegate_to_task",
+                            status="critic_rejected"
                         )
                         # Critics survive — same instances review the retry
                         return await self.delegate_to_task(
@@ -979,8 +1024,9 @@ class AgentOrchestrator:
 
                     elif verdict == "escalate":
                         logger.error(
-                            f"Critic ESCALATING task {db_task_id} to Council after {retry_count} failed retries.",
+                            "Critic ESCALATING task to Council after failed retries",
                             task_id=db_task_id, retry_count=retry_count, blocking_type=blocking_type,
+                            step="delegate_to_task",
                             status="critic_escalated"
                         )
                         # Terminate critics before escalating
@@ -1183,9 +1229,10 @@ class AgentOrchestrator:
         self.db.flush()
 
         logger.info(
-            f"AgentOrchestrator.enter_wait: task {task_id} → WAITING "
-            f"(condition={condition.agentium_id}, strategy={strategy})",
-            task_id=task_id, condition_id=condition.agentium_id, strategy=strategy, actor_id=actor_id
+            "AgentOrchestrator.enter_wait: task moved to WAITING",
+            task_id=task_id, condition_id=condition.agentium_id, strategy=strategy, actor_id=actor_id,
+            step="enter_wait",
+            status="completed",
         )
 
         return condition.to_dict()
@@ -1241,7 +1288,12 @@ class AgentOrchestrator:
         if cb["state"] == CB_OPEN:
             if cb["opened_at"] and (time.monotonic() - cb["opened_at"]) >= CB_RECOVERY_SECONDS:
                 cb["state"] = CB_HALF_OPEN
-                logger.info(f"Circuit breaker for {agent_id} transitioning to HALF_OPEN", agent_id=agent_id, state="half_open")
+                logger.info(
+                    "Circuit breaker transitioning to HALF_OPEN",
+                    agent_id=agent_id, state="half_open",
+                    step="check_circuit_breaker",
+                    status="half_open",
+                )
                 return None
             return RouteResult(
                 success=False,
@@ -1262,7 +1314,12 @@ class AgentOrchestrator:
 
         if success:
             if cb["state"] in (CB_HALF_OPEN, CB_OPEN):
-                logger.info(f"Circuit breaker for {agent_id} RESET to CLOSED", agent_id=agent_id, state="closed")
+                logger.info(
+                    "Circuit breaker RESET to CLOSED",
+                    agent_id=agent_id, state="closed",
+                    step="update_circuit_breaker",
+                    status="closed",
+                )
             cb["state"]     = CB_CLOSED
             cb["failures"]  = 0
             cb["opened_at"] = None
@@ -1271,13 +1328,20 @@ class AgentOrchestrator:
             if cb["state"] == CB_HALF_OPEN:
                 cb["state"]     = CB_OPEN
                 cb["opened_at"] = time.monotonic()
-                logger.warning(f"Circuit breaker for {agent_id} re-OPENED after failed probe", agent_id=agent_id, state="open", reason="failed_probe")
+                logger.warning(
+                    "Circuit breaker re-OPENED after failed probe",
+                    agent_id=agent_id, state="open", reason="failed_probe",
+                    step="update_circuit_breaker",
+                    status="open",
+                )
             elif cb["failures"] >= CB_FAILURE_THRESHOLD:
                 cb["state"]     = CB_OPEN
                 cb["opened_at"] = time.monotonic()
                 logger.warning(
-                    f"Circuit breaker OPENED for {agent_id} after {cb['failures']} failures",
-                    agent_id=agent_id, state="open", failures=cb["failures"], threshold=CB_FAILURE_THRESHOLD
+                    "Circuit breaker OPENED after threshold exceeded",
+                    agent_id=agent_id, state="open", failures=cb["failures"], threshold=CB_FAILURE_THRESHOLD,
+                    step="update_circuit_breaker",
+                    status="open",
                 )
                 
                 # Phase 13.2: Circuit Breaker → Council Auto-Escalation
@@ -1289,7 +1353,12 @@ class AgentOrchestrator:
                         db=self.db
                     )
                 except Exception as e:
-                    logger.error(f"Failed to trigger circuit breaker escalation for {agent_id}: {e}", agent_id=agent_id, error=str(e))
+                    logger.error(
+                        "Failed to trigger circuit breaker escalation",
+                        agent_id=agent_id, error=str(e),
+                        step="update_circuit_breaker",
+                        status="failed",
+                    )
 
     # ------------------------------------------------------------------
     # Helpers
@@ -1374,8 +1443,10 @@ class AgentOrchestrator:
         )
         if existing:
             logger.info(
-                f"Dispatcher reuse: binding existing Task Agent {existing.agentium_id} to Lead {lead_id}",
-                existing_agent_id=existing.agentium_id, lead_id=lead_id, status="reused"
+                "Dispatcher reuse: binding existing Task Agent to Lead",
+                existing_agent_id=existing.agentium_id, lead_id=lead_id,
+                step="ensure_task_agent",
+                status="reused"
             )
             return existing.agentium_id
 
@@ -1390,12 +1461,19 @@ class AgentOrchestrator:
                 )
                 self.db.commit()
                 logger.info(
-                    f"Dispatcher auto-spawned Task Agent {agent.agentium_id} under Lead {lead_id}",
-                    new_agent_id=agent.agentium_id, lead_id=lead_id, status="auto_spawned"
+                    "Dispatcher auto-spawned Task Agent under Lead",
+                    new_agent_id=agent.agentium_id, lead_id=lead_id,
+                    step="ensure_task_agent",
+                    status="auto_spawned"
                 )
                 return agent.agentium_id
         except Exception as e:
-            logger.warning(f"Dispatcher auto-spawn under {lead_id} failed: {e}", lead_id=lead_id, error=str(e))
+            logger.warning(
+                "Dispatcher auto-spawn failed",
+                lead_id=lead_id, error=str(e),
+                step="ensure_task_agent",
+                status="failed",
+            )
 
         return None
 
