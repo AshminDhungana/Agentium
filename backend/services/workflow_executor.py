@@ -127,9 +127,12 @@ class WorkflowExecutor:
                 db.commit()
 
             logger.info(
-                "[WorkflowExecutor] Persisted plan for workflow %s "
-                "(%d subtasks, execution_id=%s)",
-                plan.workflow_id, len(plan.subtasks), execution.id,
+                "Persisted plan for workflow",
+                workflow_id=plan.workflow_id,
+                subtask_count=len(plan.subtasks),
+                execution_id=execution.id,
+                step="persist_plan",
+                status="completed",
             )
             return execution
 
@@ -201,7 +204,11 @@ class WorkflowExecutor:
                     if isinstance(result, Exception):
                         status_map[st.intent] = "failed"
                         logger.error(
-                            "[WorkflowExecutor] '%s' failed: %s", st.intent, result
+                            "Subtask failed",
+                            intent=st.intent,
+                            error=str(result),
+                            step="execute_subtask",
+                            status="failed",
                         )
                     else:
                         status_map[st.intent] = "completed"
@@ -252,8 +259,12 @@ class WorkflowExecutor:
                         )
                         if attempt > 0:
                             logger.info(
-                                "[WorkflowExecutor] '%s' succeeded on retry %d/%d",
-                                spec.intent, attempt, spec.max_retries,
+                                "Subtask succeeded on retry",
+                                intent=spec.intent,
+                                attempt=attempt,
+                                max_retries=spec.max_retries,
+                                step="execute_subtask_retry",
+                                status="completed",
                             )
                         return result
                     except Exception as exc:
@@ -261,10 +272,14 @@ class WorkflowExecutor:
                         if attempt < attempts - 1:
                             backoff = self._RETRY_BACKOFF_BASE * (2 ** attempt)
                             logger.warning(
-                                "[WorkflowExecutor] '%s' attempt %d failed (%s), "
-                                "retrying in %.1fs (%d retries left)",
-                                spec.intent, attempt + 1, exc, backoff,
-                                attempts - attempt - 1,
+                                "Subtask attempt failed, retrying",
+                                intent=spec.intent,
+                                attempt=attempt + 1,
+                                error=str(exc),
+                                backoff_seconds=backoff,
+                                retries_left=attempts - attempt - 1,
+                                step="execute_subtask_retry",
+                                status="retrying",
                             )
                             await asyncio.sleep(backoff)
 
@@ -358,8 +373,12 @@ class WorkflowExecutor:
                     )
 
             logger.info(
-                "[WorkflowExecutor] Deferred '%s' enqueued in %ds (celery_id=%s)",
-                spec.intent, delay, async_result.id,
+                "Deferred subtask enqueued",
+                intent=spec.intent,
+                delay_seconds=delay,
+                celery_task_id=async_result.id,
+                step="enqueue_deferred",
+                status="scheduled",
             )
 
     def _record_deferred_inner(self, db, workflow_id, spec, async_result, delay, flush_only):
@@ -391,7 +410,13 @@ class WorkflowExecutor:
             else:
                 with get_db_context() as db:
                     self._finalize_inner(db, workflow_id, status, context, flush_only=False)
-            logger.info("[WorkflowExecutor] Workflow %s → %s", workflow_id, status)
+            logger.info(
+                "Workflow finalized",
+                workflow_id=workflow_id,
+                final_status=status,
+                step="finalize_workflow",
+                status="completed",
+            )
 
     def _finalize_inner(self, db, workflow_id, status, context, flush_only):
         """Inner implementation of _finalize_workflow."""
