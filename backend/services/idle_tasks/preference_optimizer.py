@@ -11,7 +11,7 @@ from backend.models.entities.user_preference import UserPreference, UserPreferen
 from backend.services.user_preference_service import UserPreferenceService
 from backend.models.entities.audit import AuditLog, AuditLevel, AuditCategory
 
-from backend.services.structured_logging import get_structured_logger
+from backend.services.structured_logging import get_structured_logger, timed_step
 logger = get_structured_logger(__name__)
 class PreferenceOptimizerIdleTask:
     """
@@ -42,63 +42,73 @@ class PreferenceOptimizerIdleTask:
         Execute preference optimization.
         Returns results summary.
         """
-        logger.info("🔄 Starting preference optimization idle task")
+        with timed_step(logger, "optimize_preferences"):
+            with get_db_context() as db:
+                service = UserPreferenceService(db)
+                results = {
+                    "timestamp": datetime.utcnow().isoformat(),
+                    "optimization": {},
+                    "recommendations": [],
+                    "errors": []
+                }
 
-        with get_db_context() as db:
-            service = UserPreferenceService(db)
-            results = {
-                "timestamp": datetime.utcnow().isoformat(),
-                "optimization": {},
-                "recommendations": [],
-                "errors": []
-            }
+                try:
+                    # 1. Run optimization
+                    opt_results = service.optimize_preferences()
+                    # Ensure opt_results is a dict for JSON serialization — the service
+                    # may return a list, which cannot be stored directly in a JSON object field.
+                    results["optimization"] = opt_results if isinstance(opt_results, dict) else {"items": opt_results}
 
-            try:
-                # 1. Run optimization
-                opt_results = service.optimize_preferences()
-                # Ensure opt_results is a dict for JSON serialization — the service
-                # may return a list, which cannot be stored directly in a JSON object field.
-                results["optimization"] = opt_results if isinstance(opt_results, dict) else {"items": opt_results}
+                    # 2. Generate recommendations
+                    recommendations = service.get_optimization_recommendations()
+                    results["recommendations"] = [r for r in recommendations if r['type'] in ['conflict', 'high_churn']]
 
-                # 2. Generate recommendations
-                recommendations = service.get_optimization_recommendations()
-                results["recommendations"] = [r for r in recommendations if r['type'] in ['conflict', 'high_churn']]
+                    # 3. Auto-resolve simple conflicts (system vs user with same value)
+                    conflicts_resolved = self._auto_resolve_conflicts(db, service)
+                    results["auto_resolved_conflicts"] = conflicts_resolved
 
-                # 3. Auto-resolve simple conflicts (system vs user with same value)
-                conflicts_resolved = self._auto_resolve_conflicts(db, service)
-                results["auto_resolved_conflicts"] = conflicts_resolved
+                    # 4. Archive very old history (> 1 year)
+                    archived = self._archive_old_history(db)
+                    results["history_archived"] = archived
 
-                # 4. Archive very old history (> 1 year)
-                archived = self._archive_old_history(db)
-                results["history_archived"] = archived
+                    # Log completion - FIX: Remove 'db=' parameter, use correct 'meta_data' parameter name
+                    # Create audit log entry and add to session
+                    # FIX: Ensure after_state is always a plain dict; AuditLog JSON columns
+                    # expect a dict (not a list). Wrap results to guarantee this.
+                    safe_results = results if isinstance(results, dict) else {"data": results}
+                    audit = AuditLog.log(
+                        level=AuditLevel.INFO,
+                        category=AuditCategory.GOVERNANCE,
+                        actor_type="system",
+                        actor_id="IDLE_GOVERNANCE",
+                        action="preference_optimization_completed",
+                        description=f"Preference optimization completed: {opt_results}",
+                        after_state=safe_results,
+                        meta_data={"results": safe_results}  # FIXED: use meta_data not metadata
+                    )
+                    db.add(audit)  # FIXED: Explicitly add to session
 
-                # Log completion - FIX: Remove 'db=' parameter, use correct 'meta_data' parameter name
-                # Create audit log entry and add to session
-                # FIX: Ensure after_state is always a plain dict; AuditLog JSON columns
-                # expect a dict (not a list). Wrap results to guarantee this.
-                safe_results = results if isinstance(results, dict) else {"data": results}
-                audit = AuditLog.log(
-                    level=AuditLevel.INFO,
-                    category=AuditCategory.GOVERNANCE,
-                    actor_type="system",
-                    actor_id="IDLE_GOVERNANCE",
-                    action="preference_optimization_completed",
-                    description=f"Preference optimization completed: {opt_results}",
-                    after_state=safe_results,
-                    meta_data={"results": safe_results}  # FIXED: use meta_data not metadata
-                )
-                db.add(audit)  # FIXED: Explicitly add to session
+                    db.commit()
 
-                db.commit()
+                    logger.info(
+                        "Preference optimization cycle completed",
+                        step="optimize_preferences",
+                        status="completed",
+                        conflicts_resolved=conflicts_resolved,
+                        archived=archived,
+                    )
 
-                logger.info(f"✅ Preference optimization completed: {results}")
+                except Exception as e:
+                    logger.error(
+                        f"Preference optimization failed: {e}",
+                        step="optimize_preferences",
+                        status="failed",
+                        error=str(e),
+                    )
+                    results["errors"].append(str(e))
+                    db.rollback()
 
-            except Exception as e:
-                logger.error(f"❌ Preference optimization failed: {e}")
-                results["errors"].append(str(e))
-                db.rollback()
-
-        return results
+            return results
 
     def _auto_resolve_conflicts(self, db, service: UserPreferenceService) -> int:
         """

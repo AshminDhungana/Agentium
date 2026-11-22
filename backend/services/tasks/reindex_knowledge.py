@@ -14,9 +14,10 @@ from typing import Any, Dict, List, Optional
 
 from backend.core.vector_store import COLLECTIONS, get_vector_store
 from backend.celery_app import celery_app
+from backend.services.structured_logging import get_structured_logger, timed_step
 
-from backend.services.structured_logging import get_structured_logger
 logger = get_structured_logger(__name__)
+
 # Version to refresh on each weekly run. v1 (MiniLM) was retired, so the only
 # supported version is now v2 (bge).
 REINDEX_VERSIONS: List[str] = ["v2"]
@@ -41,7 +42,14 @@ def reindex_collection(key: str, version: str = "v2") -> Dict[str, Any]:
     count = len(ids)
     if count:
         col.upsert(ids=ids, documents=docs, metadatas=metas)
-    logger.info("Reindexed %s@%s: %d documents", key, version, count)
+    logger.info(
+        f"Reindexed {key}@{version}: {count} documents",
+        step="reindex_collection",
+        status="completed",
+        collection_key=key,
+        version=version,
+        count=count,
+    )
     return {"key": key, "count": count, "metadata_mismatch": 0}
 
 def weekly_reindex(versions: Optional[List[str]] = None) -> List[Dict[str, Any]]:
@@ -65,5 +73,10 @@ def weekly_reindex(versions: Optional[List[str]] = None) -> List[Dict[str, Any]]
 )
 def weekly_reindex_task() -> List[Dict[str, Any]]:
     """Celery beat entry point — weekly RAG reindex at the active version."""
-    logger.info("Starting weekly RAG reindex")
-    return weekly_reindex()
+    with timed_step(logger, "reindex_rag_collections"):
+        logger.info(
+            "Starting weekly RAG reindex",
+            step="reindex_rag_collections",
+            status="started",
+        )
+        return weekly_reindex()

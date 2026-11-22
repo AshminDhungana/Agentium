@@ -233,6 +233,21 @@ def test_step_naming_convention():
         "execute_task_async",
         "checkpoint_received",
         "execute_with_skill_rag",
+        "fire_reminder",
+        "execute_deferred_subtask",
+        "scan_agent_health",
+        "reassign_orphaned_task",
+        "check_system_resources",
+        "check_channel_health",
+        "reconnect_channel",
+        "correlate_anomalies",
+        "execute_auto_recovery",
+        "predict_health_api",
+        "review_constitution",
+        "predict_scaling",
+        "optimize_preferences",
+        "reindex_rag_collections",
+        "verify_genesis_agents",
     ]
 
     for step in valid_steps:
