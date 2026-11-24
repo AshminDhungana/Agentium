@@ -32,6 +32,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       # ── Reuse integration-tests.yml service startup (Postgres, Redis, ChromaDB) ──
       - name: Start test services
         run: docker compose -f docker-compose.test.yml up -d
