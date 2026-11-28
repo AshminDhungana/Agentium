@@ -97,7 +97,7 @@ services:
   # the backend refuses MinIO and stores files locally instead.
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: agentium-minio
     command: server /data --console-address ":9001"
     environment:
