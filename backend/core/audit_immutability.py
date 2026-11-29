@@ -28,4 +28,10 @@ def audit_maintenance_mode(db: Session) -> Generator[None, None, None]:
     try:
         yield
     finally:
-        db.execute(text("SET LOCAL app.audit_maintenance_mode = 'false'"))
+        # If the transaction is already aborted/rolled back, SET LOCAL has
+        # already been reverted; skip executing on an inactive session.
+        if getattr(db, "is_active", True):
+            try:
+                db.execute(text("SET LOCAL app.audit_maintenance_mode = 'false'"))
+            except Exception:
+                pass

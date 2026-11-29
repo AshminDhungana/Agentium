@@ -8,7 +8,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "026_audit_logs_immutability_trigger"
-down_revision = "025_add_session_id_to_chat_tables"
+down_revision = "5b063a5311bd"
 branch_labels = None
 depends_on = None
 
@@ -17,26 +17,24 @@ CREATE OR REPLACE FUNCTION audit_logs_immutability_guard()
 RETURNS trigger AS $$
 DECLARE
     maintenance_mode BOOLEAN;
-    immutable_cols TEXT[] := ARRAY[
-        'id', 'agentium_id', 'created_at', 'level', 'category',
-        'actor_type', 'actor_id', 'action', 'target_type', 'target_id',
-        'before_state', 'after_state', 'metadata_json', 'parent_audit_id',
-        'correlation_id', 'duration_ms', 'memory_delta_mb'
-    ];
+    old_json JSONB;
+    new_json JSONB;
     col_name TEXT;
 BEGIN
-    maintenance_mode := current_setting('app.audit_maintenance_mode', true) = 'true';
+    maintenance_mode := COALESCE(current_setting('app.audit_maintenance_mode', true), 'false') = 'true';
 
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'audit_logs: DELETE operations are permanently forbidden (immutability guarantee)';
     END IF;
 
     IF TG_OP = 'UPDATE' THEN
-        FOREACH col_name IN ARRAY immutable_cols LOOP
-            IF (OLD.col_name IS DISTINCT FROM NEW.col_name) THEN
-                IF maintenance_mode AND col_name IN ('deleted_at', 'is_active', 'updated_at') THEN
-                    CONTINUE;
-                ELSIF maintenance_mode AND col_name IN (
+        old_json := to_jsonb(OLD);
+        new_json := to_jsonb(NEW);
+
+        FOR col_name IN SELECT jsonb_object_keys(new_json) LOOP
+            IF (old_json -> col_name) IS DISTINCT FROM (new_json -> col_name) THEN
+                IF maintenance_mode AND col_name IN (
+                    'deleted_at', 'is_active', 'updated_at',
                     'description', 'session_id', 'ip_address',
                     'success', 'result_message', 'error_code', 'error_details', 'screenshot_url'
                 ) THEN
