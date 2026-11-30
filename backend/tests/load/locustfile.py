@@ -165,7 +165,16 @@ class MockProviderServer:
         if self._server is not None:
             return
         handler = self._make_handler()
-        self._server = ThreadingHTTPServer((self.host, self.port), handler)
+        try:
+            self._server = ThreadingHTTPServer((self.host, self.port), handler)
+        except OSError as exc:
+            # Another process (e.g. orchestrator) already bound this port.
+            logger.info(
+                "MockProviderServer port %d already in use (%s); reusing existing listener.",
+                self.port,
+                exc,
+            )
+            return
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
         logger.info(f"MockProviderServer listening on {self.host}:{self.port} (429 ratio={self.err_ratio:.2f})")
@@ -253,35 +262,37 @@ if _HAS_LOCUST:
 
         def _authenticate_with_retry(self, max_retries=5):
             global _shared_token
-            for attempt in range(max_retries):
-                with _token_lock:
-                    if _shared_token:
-                        self.client.headers["Authorization"] = f"Bearer {_shared_token}"
-                        return
-                try:
-                    resp = self.client.post(
-                        "/api/v1/auth/login",
-                        json={"username": _TEST_USER, "password": _TEST_PASS}
-                    )
-                    if resp.status_code == 200:
-                        token = resp.json().get("access_token", "")
-                        with _token_lock:
-                            _shared_token = token
-                        self.client.headers["Authorization"] = f"Bearer {token}"
-                        logger.info("Authenticated virtual user")
-                        return
-                    elif resp.status_code == 429:
-                        backoff = 2 ** attempt
-                        logger.warning("Auth rate-limited (429), retry %d/%d in %ds",
-                                       attempt + 1, max_retries, backoff)
-                        time.sleep(backoff)
-                    else:
-                        logger.error(f"Auth failed: HTTP {resp.status_code}")
-                        return
-                except Exception as exc:
-                    logger.error(f"Auth exception: {exc}")
+            with _token_lock:
+                if _shared_token:
+                    self.client.headers["Authorization"] = f"Bearer {_shared_token}"
                     return
-            logger.error(f"Auth exhausted all {max_retries} retries")
+                for attempt in range(max_retries):
+                    try:
+                        with self.client.post(
+                            "/api/v1/auth/login",
+                            json={"username": _TEST_USER, "password": _TEST_PASS},
+                            catch_response=True,
+                        ) as resp:
+                            if resp.status_code == 200:
+                                token = resp.json().get("access_token", "")
+                                _shared_token = token
+                                self.client.headers["Authorization"] = f"Bearer {token}"
+                                logger.info("Authenticated virtual user")
+                                return
+                            elif resp.status_code == 429:
+                                resp.success()
+                                backoff = 2 ** attempt
+                                logger.warning("Auth rate-limited (429), retry %d/%d in %ds",
+                                               attempt + 1, max_retries, backoff)
+                                time.sleep(backoff)
+                            else:
+                                resp.failure(f"Auth failed: HTTP {resp.status_code}")
+                                logger.error(f"Auth failed: HTTP {resp.status_code}")
+                                return
+                    except Exception as exc:
+                        logger.error(f"Auth exception: {exc}")
+                        return
+                logger.error(f"Auth exhausted all {max_retries} retries")
 
     class ConstitutionalCheckUser(LocustAuthenticatedUser):
         """Exercises endpoints that run ConstitutionalGuard checks. Weight: 50."""

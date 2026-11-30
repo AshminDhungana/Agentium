@@ -24,7 +24,12 @@ logger = logging.getLogger(__name__)
 class UnifiedReportGenerator:
     """Consolidates load test results across all 5 dimensions and renders reports."""
 
-    def __init__(self, mode: str = "quick"):
+    def __init__(
+        self,
+        mode: str = "quick",
+        min_api_rps: Optional[float] = None,
+        min_celery_tasks_hr: Optional[float] = None,
+    ):
         self.mode = mode.lower()
         # Mode-based targets (Phase 21.5.2)
         if self.mode == "full":
@@ -35,6 +40,11 @@ class UnifiedReportGenerator:
             self.min_api_rps = 750.0
             self.min_celery_tasks_hr = 1500.0
             self.target_ws_users = 375
+
+        if min_api_rps is not None:
+            self.min_api_rps = float(min_api_rps)
+        if min_celery_tasks_hr is not None:
+            self.min_celery_tasks_hr = float(min_celery_tasks_hr)
 
         self.max_api_p95_ms = 500.0
         self.max_api_error_rate = 0.01  # <1%

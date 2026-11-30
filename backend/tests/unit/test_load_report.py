@@ -3,6 +3,7 @@
 import os
 import tempfile
 import pytest
+from backend.tests.load.orchestrator import LoadTestOrchestrator
 from backend.tests.load.report import UnifiedReportGenerator
 
 
@@ -76,4 +77,36 @@ def test_unified_report_html_and_json_rendering():
             content = f.read()
             assert "Agentium 2× Peak Load & Stress Test Report" in content
             assert "metricsChart" in content
+
+
+def test_orchestrator_scales_targets_for_user_override():
+    """Verify --users override below mode default scales target_rps proportionally."""
+    orch = LoadTestOrchestrator(mode="quick", users_override=150, duration_override=60)
+    assert orch.cfg["users"] == 150
+    assert orch.cfg["target_rps"] == 300.0
+    assert orch.report_gen.min_api_rps == 300.0
+
+
+def test_orchestrator_parse_locust_csv():
+    """Verify _parse_locust_csv extracts aggregated API and WebSocket metrics."""
+    csv_content = (
+        "Type,Name,Request Count,Failure Count,Median Response Time,Average Response Time,"
+        "Min Response Time,Max Response Time,Average Content Size,Requests/s,Failures/s,"
+        "50%,66%,75%,80%,90%,95%,98%,99%,99.9%,99.99%,100%\n"
+        "GET,/api/v1/agents,1000,5,10,12,2,50,100,100.0,0.5,10,12,15,18,22,30,40,45,50,50,50\n"
+        "WebSocket,ws:heartbeat,200,2,8,9,2,30,20,20.0,0.2,8,9,10,12,15,22,25,28,30,30,30\n"
+        ",Aggregated,1200,7,10,11,2,50,85,614.7,0.7,10,12,15,18,22,120,150,180,200,200,200\n"
+    )
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        csv_path = os.path.join(tmp_dir, "locust_stats.csv")
+        with open(csv_path, "w", encoding="utf-8") as f:
+            f.write(csv_content)
+
+        parsed = LoadTestOrchestrator._parse_locust_csv(csv_path)
+        assert parsed is not None
+        assert parsed["total_rps"] == 614.7
+        assert parsed["p95_ms"] == 120.0
+        assert parsed["error_rate"] == round(7 / 1200, 4)
+        assert parsed["ws_error_rate"] == round(2 / 200, 4)
+        assert parsed["ws_ping_p95_ms"] == 22.0
 

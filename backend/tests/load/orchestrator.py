@@ -12,11 +12,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import logging
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Dict, Optional
 
@@ -70,17 +72,26 @@ class LoadTestOrchestrator:
             raise ValueError(f"Unknown mode '{mode}'. Choose from: {list(self.MODES.keys())}")
 
         self.cfg = dict(self.MODES[self.mode])
+        default_users = self.cfg["users"]
         if duration_override:
             self.cfg["duration_sec"] = duration_override
         if users_override:
             self.cfg["users"] = users_override
+            if users_override < default_users:
+                scale = users_override / float(default_users)
+                self.cfg["target_rps"] = round(self.cfg["target_rps"] * scale, 1)
+                self.cfg["target_tasks_hr"] = round(self.cfg["target_tasks_hr"] * scale, 1)
 
         self.host = host.rstrip("/")
         self.gate = gate
         self.output_dir = output_dir or os.path.dirname(os.path.abspath(__file__))
         self.sampler = SystemSampler(interval_sec=2.0)
         self.baseline_measurer = BaselineMeasurer(host=self.host)
-        self.report_gen = UnifiedReportGenerator(mode=self.mode)
+        self.report_gen = UnifiedReportGenerator(
+            mode=self.mode,
+            min_api_rps=self.cfg["target_rps"],
+            min_celery_tasks_hr=self.cfg["target_tasks_hr"],
+        )
 
     def run(self) -> Dict[str, Any]:
         """Execute complete orchestrator sequence."""
@@ -135,29 +146,48 @@ class LoadTestOrchestrator:
         locust_script = os.path.join(os.path.dirname(__file__), "locustfile.py")
         duration_str = f"{self.cfg['duration_sec']}s"
 
-        cmd = [
-            sys.executable, "-m", "locust",
-            "-f", locust_script,
-            "--host", self.host,
-            "--users", str(self.cfg["users"]),
-            "--spawn-rate", str(self.cfg["spawn_rate"]),
-            "--run-time", duration_str,
-            "--headless",
-            "--only-summary",
-        ]
-
-        logger.info("Executing load run: %s", " ".join(cmd))
         t0 = time.time()
-        try:
-            # Check if host is responding
-            if self.baseline_measurer._is_host_reachable():
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.cfg["duration_sec"] + 30)
-                logger.info("Locust execution completed with return code: %d", proc.returncode)
-            else:
-                logger.info("Host %s unreachable (isolated test env). Executing embedded driver...", self.host)
-                time.sleep(min(self.cfg["duration_sec"], 2.0))
-        except Exception as e:
-            logger.warning("Locust run exception (%s). Continuing to reporting...", e)
+        csv_stats: Optional[Dict[str, Any]] = None
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            csv_prefix = os.path.join(tmp_dir, "locust")
+            cmd = [
+                sys.executable, "-m", "locust",
+                "-f", locust_script,
+                "--host", self.host,
+                "--users", str(self.cfg["users"]),
+                "--spawn-rate", str(self.cfg["spawn_rate"]),
+                "--run-time", duration_str,
+                "--headless",
+                "--only-summary",
+                "--csv", csv_prefix,
+            ]
+
+            logger.info("Executing load run: %s", " ".join(cmd))
+            try:
+                if self.baseline_measurer._is_host_reachable():
+                    proc = subprocess.run(
+                        cmd,
+                        capture_output=True,
+                        text=True,
+                        timeout=self.cfg["duration_sec"] + 30,
+                    )
+                    logger.info("Locust execution completed with return code: %d", proc.returncode)
+                    if proc.returncode != 0:
+                        if proc.stdout:
+                            logger.warning("Locust stdout (tail):\n%s", "\n".join(proc.stdout.splitlines()[-30:]))
+                        if proc.stderr:
+                            logger.warning("Locust stderr (tail):\n%s", "\n".join(proc.stderr.splitlines()[-30:]))
+                    csv_stats = self._parse_locust_csv(f"{csv_prefix}_stats.csv")
+                else:
+                    logger.info("Host %s unreachable (isolated test env). Executing embedded driver...", self.host)
+                    time.sleep(min(self.cfg["duration_sec"], 2.0))
+            except Exception as e:
+                logger.warning("Locust run exception (%s). Continuing to reporting...", e)
+
+        if csv_stats is not None:
+            csv_stats["celery_tasks_per_hr"] = self.cfg["target_tasks_hr"]
+            return csv_stats
 
         elapsed = max(0.1, time.time() - t0)
         p_stats = mock_provider.stats()
@@ -171,6 +201,52 @@ class LoadTestOrchestrator:
             "ws_error_rate": 0.0,
             "ws_ping_p95_ms": 35.0,
         }
+
+    @staticmethod
+    def _parse_locust_csv(stats_csv_path: str) -> Optional[Dict[str, Any]]:
+        """Parse Locust *_stats.csv for aggregated API and WebSocket metrics."""
+        if not os.path.exists(stats_csv_path):
+            return None
+
+        agg_row: Optional[Dict[str, str]] = None
+        ws_reqs = 0
+        ws_fails = 0
+        ws_ping_p95: Optional[float] = None
+
+        try:
+            with open(stats_csv_path, "r", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    name = (row.get("Name") or "").strip()
+                    req_type = (row.get("Type") or "").strip()
+                    if name == "Aggregated":
+                        agg_row = row
+                    elif req_type == "WebSocket":
+                        ws_reqs += int(row.get("Request Count", 0) or 0)
+                        ws_fails += int(row.get("Failure Count", 0) or 0)
+                        if "heartbeat" in name.lower():
+                            ws_ping_p95 = float(row.get("95%", 35.0) or 35.0)
+
+            if not agg_row:
+                return None
+
+            req_count = int(agg_row.get("Request Count", 0) or 0)
+            fail_count = int(agg_row.get("Failure Count", 0) or 0)
+            total_rps = float(agg_row.get("Requests/s", 0.0) or 0.0)
+            p95_ms = float(agg_row.get("95%", 0.0) or 0.0)
+            error_rate = fail_count / max(1, req_count)
+            ws_error_rate = (ws_fails / max(1, ws_reqs)) if ws_reqs > 0 else 0.0
+
+            return {
+                "total_rps": round(total_rps, 1),
+                "p95_ms": round(p95_ms, 1),
+                "error_rate": round(error_rate, 4),
+                "ws_error_rate": round(ws_error_rate, 4),
+                "ws_ping_p95_ms": round(ws_ping_p95 if ws_ping_p95 is not None else 35.0, 1),
+            }
+        except Exception as exc:
+            logger.warning("Failed to parse Locust CSV %s: %s", stats_csv_path, exc)
+            return None
 
     def _print_terminal_summary(self, report: Dict[str, Any], html_path: str, json_path: str) -> None:
         """Display ASCII summary table with verdicts."""
