@@ -115,3 +115,49 @@ class TestAuditImmutabilityTrigger:
         sample_audit_entry.description = "Should fail"
         with pytest.raises(Exception, match="immutable column"):
             db_session.commit()
+
+    @pytest.mark.asyncio
+    async def test_maintenance_service_archives_old_audit_logs_with_trigger(self, db_session: Session):
+        """DatabaseMaintenanceService._chunked_archive_audit_logs works under the PG trigger."""
+        from backend.services.db_maintenance import DatabaseMaintenanceService
+
+        now = datetime.utcnow()
+        old_entry = AuditLog.log(
+            level=AuditLevel.INFO,
+            category=AuditCategory.SYSTEM,
+            actor_type="system",
+            actor_id="MAINT_TEST",
+            action="old_action",
+            description="Old entry",
+            success=True,
+        )
+        old_entry.created_at = now - timedelta(days=365)
+
+        fresh_entry = AuditLog.log(
+            level=AuditLevel.INFO,
+            category=AuditCategory.SYSTEM,
+            actor_type="system",
+            actor_id="MAINT_TEST",
+            action="fresh_action",
+            description="Fresh entry",
+            success=True,
+        )
+        fresh_entry.created_at = now - timedelta(days=1)
+
+        db_session.add_all([old_entry, fresh_entry])
+        db_session.commit()
+
+        archived = await DatabaseMaintenanceService._chunked_archive_audit_logs(
+            db=db_session,
+            cutoff=now - timedelta(days=90),
+            batch_size=100,
+            sleep_ms=0,
+        )
+        assert archived >= 1
+
+        db_session.refresh(old_entry)
+        db_session.refresh(fresh_entry)
+        assert old_entry.is_active is False
+        assert old_entry.deleted_at is not None
+        assert fresh_entry.is_active is True
+        assert fresh_entry.deleted_at is None

@@ -187,9 +187,10 @@ def _clean_constitutions():
         restore_session.close()
 
 
-def test_cleanup_drops_audit_older_than_retention(db):
-    """Outcome: only audit rows older than the retention cutoff are
-    deleted; in-window rows survive."""
+def test_cleanup_archives_audit_older_than_retention(db):
+    """Outcome: audit rows older than the retention cutoff are soft-deleted
+    (archived) rather than hard-deleted; in-window rows remain active, and
+    already-archived rows are not re-archived or counted as eligible."""
     from datetime import timedelta
     cutoff = datetime.utcnow()
     # Default AUDIT_LOG_RETENTION_DAYS is 90. Seed rows comfortably
@@ -223,18 +224,65 @@ def test_cleanup_drops_audit_older_than_retention(db):
     db.commit()
 
     report = _run(DatabaseMaintenanceService.cleanup_stale_data_once())
-    assert report["audit_logs_deleted"] >= 3
+    assert report["audit_logs_archived"] >= 3
 
-    remaining_old = db.query(AuditLog).filter(
+    old_rows = db.query(AuditLog).filter(
         AuditLog.actor_id == marker,
         AuditLog.action == "old",
-    ).count()
-    remaining_fresh = db.query(AuditLog).filter(
+    ).all()
+    fresh_rows = db.query(AuditLog).filter(
         AuditLog.actor_id == marker,
         AuditLog.action == "fresh",
+    ).all()
+    assert len(old_rows) == 3, "Old audit rows must NOT be hard-deleted"
+    assert all(r.is_active is False and r.deleted_at is not None for r in old_rows)
+    assert len(fresh_rows) == 2, "Fresh rows must be preserved"
+    assert all(r.is_active is True and r.deleted_at is None for r in fresh_rows)
+
+    # Second pass must be idempotent and report must exclude archived rows
+    maint_report = DatabaseMaintenanceService.get_maintenance_report(db)
+    assert maint_report["audit_logs_eligible_for_cleanup"] == 0
+    second_report = _run(DatabaseMaintenanceService.cleanup_stale_data_once())
+    assert second_report["audit_logs_archived"] == 0
+
+    db.query(AuditLog).filter(AuditLog.actor_id == marker).delete(synchronize_session="fetch")
+    db.commit()
+
+
+def test_chunked_archive_audit_logs_respects_batch_size(db):
+    """Archival must run multiple chunks when batch_size < total eligible rows."""
+    from datetime import timedelta
+    cutoff = datetime.utcnow()
+    old_dt = cutoff - timedelta(days=365)
+    marker = _seed_marker()
+
+    for _ in range(5):
+        db.add(AuditLog(
+            agentium_id=f"A{uuid.uuid4().hex[:9]}",
+            level=AuditLevel.INFO,
+            category=AuditCategory.SYSTEM,
+            actor_type="system",
+            actor_id=marker,
+            action="chunk-old",
+            description="chunk test",
+            created_at=old_dt,
+        ))
+    db.commit()
+
+    archived = _run(
+        DatabaseMaintenanceService._chunked_archive_audit_logs(
+            db=db,
+            cutoff=cutoff - timedelta(days=30),
+            batch_size=2,
+            sleep_ms=0,
+        )
+    )
+    assert archived == 5
+    remaining_active = db.query(AuditLog).filter(
+        AuditLog.actor_id == marker,
+        AuditLog.is_active.is_(True),
     ).count()
-    assert remaining_old == 0, "Old rows should be deleted"
-    assert remaining_fresh == 2, "Fresh rows must be preserved"
+    assert remaining_active == 0
 
     db.query(AuditLog).filter(AuditLog.actor_id == marker).delete(synchronize_session="fetch")
     db.commit()

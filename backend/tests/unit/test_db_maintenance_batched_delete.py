@@ -117,41 +117,40 @@ def test_batch_delete_empty_result_returns_zero():
     mock_db.commit.assert_not_called()
 
 
-def test_cleanup_stale_data_uses_batched_delete_for_audit_logs():
-    """Verify cleanup_stale_data_once routes bulk deletes through _chunked_delete.
-
-    cleanup_stale_data (the 24h loop) delegates a single tick to
-    cleanup_stale_data_once; the once-method awaits _chunked_delete for the
-    audit-log and task deletes — first call must be for AuditLog.
+def test_cleanup_stale_data_archives_audit_logs_and_batches_task_deletes():
+    """Verify cleanup_stale_data_once archives AuditLog via _chunked_archive_audit_logs
+    and routes Task bulk deletes through _chunked_delete (never hard-deleting AuditLog).
     """
-    from backend.models.entities.audit import AuditLog
     from backend.models.entities.task import Task
 
     with patch.object(
-        DatabaseMaintenanceService, "_chunked_delete", new_callable=AsyncMock
-    ) as mock_chunk:
-        mock_chunk.return_value = 100
+        DatabaseMaintenanceService, "_chunked_archive_audit_logs", new_callable=AsyncMock
+    ) as mock_archive:
+        mock_archive.return_value = 100
 
         with patch.object(
-            DatabaseMaintenanceService,
-            "_prune_constitution_versions_chunked",
-            new_callable=AsyncMock,
-        ) as mock_prune:
-            mock_prune.return_value = 0
+            DatabaseMaintenanceService, "_chunked_delete", new_callable=AsyncMock
+        ) as mock_chunk:
+            mock_chunk.return_value = 50
 
-            # Mock the db context manager
-            with patch("backend.services.db_maintenance.get_db_context") as mock_ctx:
-                mock_db = MagicMock()
-                mock_ctx.return_value.__enter__.return_value = mock_db
+            with patch.object(
+                DatabaseMaintenanceService,
+                "_prune_constitution_versions_chunked",
+                new_callable=AsyncMock,
+            ) as mock_prune:
+                mock_prune.return_value = 0
 
-                # Run one tick directly — no 24-hour sleep loop to cancel.
-                asyncio.run(DatabaseMaintenanceService.cleanup_stale_data_once())
+                # Mock the db context manager
+                with patch("backend.services.db_maintenance.get_db_context") as mock_ctx:
+                    mock_db = MagicMock()
+                    mock_ctx.return_value.__enter__.return_value = mock_db
 
-            # Verify batched delete was called for audit_logs
-            assert mock_chunk.called
-            # First call should be for AuditLog
-            first_call_args = mock_chunk.call_args_list[0]
-            assert first_call_args.kwargs["model"] == AuditLog  # model is AuditLog
-            # The task delete is chunked too
-            second_call_args = mock_chunk.call_args_list[1]
-            assert second_call_args.kwargs["model"] == Task
+                    # Run one tick directly — no 24-hour sleep loop to cancel.
+                    report = asyncio.run(DatabaseMaintenanceService.cleanup_stale_data_once())
+
+                assert mock_archive.called
+                assert mock_archive.call_args.kwargs["db"] is mock_db
+                assert mock_chunk.call_count == 1
+                assert mock_chunk.call_args.kwargs["model"] == Task
+                assert report["audit_logs_archived"] == 100
+                assert report["tasks_deleted"] == 50

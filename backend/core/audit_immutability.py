@@ -24,13 +24,17 @@ def audit_maintenance_mode(db: Session) -> Generator[None, None, None]:
     The session variable is transaction-scoped (SET LOCAL),
     so it auto-resets on commit/rollback.
     """
-    db.execute(text("SET LOCAL app.audit_maintenance_mode = 'true'"))
+    dialect_name = getattr(getattr(getattr(db, "bind", None), "dialect", None), "name", None)
+    use_pg_setting = not (isinstance(dialect_name, str) and dialect_name != "postgresql")
+
+    if use_pg_setting:
+        db.execute(text("SET LOCAL app.audit_maintenance_mode = 'true'"))
     try:
         yield
     finally:
         # If the transaction is already aborted/rolled back, SET LOCAL has
         # already been reverted; skip executing on an inactive session.
-        if getattr(db, "is_active", True):
+        if use_pg_setting and getattr(db, "is_active", True):
             try:
                 db.execute(text("SET LOCAL app.audit_maintenance_mode = 'false'"))
             except Exception:

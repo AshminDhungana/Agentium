@@ -20,6 +20,7 @@ from backend.models.entities.task import Task
 from backend.models.entities.constitution import Constitution
 from backend.services.alert_manager import AlertManager
 from backend.models.entities.monitoring import MonitoringAlert, ViolationSeverity
+from backend.core.audit_immutability import audit_maintenance_mode
 from backend.core.config import settings
 from backend.models.database import get_system_agent_id
 
@@ -74,32 +75,79 @@ class DatabaseMaintenanceService:
         return total
 
     @staticmethod
-    async def cleanup_stale_data_once() -> dict:
-        """Run a single pass of audit log / task / constitution cleanup.
+    async def _chunked_archive_audit_logs(
+        db: Session,
+        cutoff: datetime,
+        batch_size: int = 1000,
+        sleep_ms: int = 50,
+    ) -> int:
+        """Soft-delete (archive) AuditLog rows older than `cutoff` in chunks.
 
-        Async because it `await`s the `_chunked_delete` helper. Tests
+        Audit logs are immutable at the DB level (DELETE is forbidden by
+        `audit_logs_immutability_trigger`). Archival sets `is_active = False`
+        and `deleted_at = now` inside `audit_maintenance_mode(db)` per chunk
+        so `SET LOCAL` applies to each committed batch.
+        """
+        total = 0
+        while True:
+            now = datetime.utcnow()
+            with db.begin_nested():
+                with audit_maintenance_mode(db):
+                    ids_subq = (
+                        db.query(AuditLog.id)
+                        .filter(
+                            AuditLog.created_at < cutoff,
+                            AuditLog.is_active.is_(True),
+                            AuditLog.deleted_at.is_(None),
+                        )
+                        .limit(batch_size)
+                        .subquery()
+                    )
+                    count = (
+                        db.query(AuditLog)
+                        .filter(AuditLog.id.in_(ids_subq))
+                        .update(
+                            {
+                                AuditLog.is_active: False,
+                                AuditLog.deleted_at: now,
+                                AuditLog.updated_at: now,
+                            },
+                            synchronize_session="fetch",
+                        )
+                    )
+            if count == 0:
+                break
+            total += count
+            db.commit()
+            if sleep_ms > 0:
+                await asyncio.sleep(sleep_ms / 1000)
+        return total
+
+    @staticmethod
+    async def cleanup_stale_data_once() -> dict:
+        """Run a single pass of audit log archival / task / constitution cleanup.
+
+        Async because it `await`s chunked maintenance helpers. Tests
         drive one tick at a time without spinning the 24-hour sleep loop.
 
-        All bulk deletes route through `_chunked_delete` so each single
-        DELETE statement holds its lock for at most `batch_size` rows
-        and yields to the event loop between batches.
+        Audit logs are soft-deleted (archived) under `audit_maintenance_mode`
+        rather than hard-deleted, preserving the immutable audit trail.
         """
         with get_db_context() as db:
             report = {
-                "audit_logs_deleted": 0,
+                "audit_logs_archived": 0,
                 "tasks_deleted": 0,
                 "constitution_versions_pruned": 0,
             }
 
-            # 1. Clean up Audit Logs older than configured retention
+            # 1. Archive (soft-delete) Audit Logs older than configured retention
             audit_cutoff = datetime.utcnow() - timedelta(
                 days=settings.AUDIT_LOG_RETENTION_DAYS
             )
-            report["audit_logs_deleted"] = (
-                await DatabaseMaintenanceService._chunked_delete(
+            report["audit_logs_archived"] = (
+                await DatabaseMaintenanceService._chunked_archive_audit_logs(
                     db=db,
-                    model=AuditLog,
-                    filter_factory=lambda: AuditLog.created_at < audit_cutoff,
+                    cutoff=audit_cutoff,
                 )
             )
 
@@ -131,8 +179,8 @@ class DatabaseMaintenanceService:
             total = sum(report.values())
             if total > 0:
                 logger.info(
-                    f"DB Maintenance: {report['audit_logs_deleted']} "
-                    f"audit logs, {report['tasks_deleted']} tasks, "
+                    f"DB Maintenance: {report['audit_logs_archived']} "
+                    f"audit logs archived, {report['tasks_deleted']} tasks, "
                     f"{report['constitution_versions_pruned']} "
                     f"constitution versions cleaned up."
                 )
@@ -551,7 +599,11 @@ class DatabaseMaintenanceService:
         return {
             "audit_logs_eligible_for_cleanup": (
                 db.query(AuditLog)
-                .filter(AuditLog.created_at < audit_cutoff)
+                .filter(
+                    AuditLog.created_at < audit_cutoff,
+                    AuditLog.is_active.is_(True),
+                    AuditLog.deleted_at.is_(None),
+                )
                 .count()
             ),
             "tasks_eligible_for_archive": (
