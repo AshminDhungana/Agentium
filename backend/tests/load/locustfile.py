@@ -189,6 +189,8 @@ class MockProviderServer:
         server = self
 
         class _Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
             def log_message(self, *a, **k):  # quiet the access log
                 pass
 
@@ -202,6 +204,7 @@ class MockProviderServer:
                     self.wfile.write(body)
                 else:
                     self.send_response(404)
+                    self.send_header("Content-Length", "0")
                     self.end_headers()
 
             def do_POST(self):  # noqa: N802
@@ -215,6 +218,7 @@ class MockProviderServer:
                         server._inc("requests_429")
                         self.send_response(429)
                         self.send_header("Retry-After", "1")
+                        self.send_header("Content-Length", "0")
                         self.end_headers()
                         return
                     body = json.dumps({
