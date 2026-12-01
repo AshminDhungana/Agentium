@@ -19529,6 +19529,7 @@ export interface operations {
                 level?: string | null;
                 start_time?: string | null;
                 end_time?: string | null;
+                include_archived?: boolean;
                 limit?: number;
             };
             header?: never;
