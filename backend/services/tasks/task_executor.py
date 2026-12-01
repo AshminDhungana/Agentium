@@ -796,18 +796,10 @@ def sovereign_data_retention():
             except Exception as e:
                 results["errors"].append(f"Vector store error: {e}")
             
-            log_cutoff = datetime.utcnow() - timedelta(days=90)
-            old_logs = db.query(AuditLog).filter(
-                AuditLog.created_at < log_cutoff,
-                AuditLog.category == AuditCategory.GOVERNANCE
-            ).limit(1000).all()
-            
-            for log in old_logs:
-                if log.action_details is None:
-                    log.action_details = {}
-                if isinstance(log.action_details, dict):
-                    log.action_details['_compressed'] = True
-            results["logs_compressed"] = len(old_logs)
+            # AuditLog retention & archival is handled immutably by
+            # DatabaseMaintenanceService._chunked_archive_audit_logs() using
+            # settings.AUDIT_LOG_RETENTION_DAYS and audit_logs_archive.
+            results["logs_compressed"] = 0
             
             try:
                 inactive_agents = db.query(Agent).filter(Agent.is_active == False).all()

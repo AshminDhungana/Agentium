@@ -417,3 +417,116 @@ class HealthCheck(BaseEntity):
             'issues': self.last_error
         })
         return base
+
+
+class AuditLogArchive(BaseEntity):
+    """
+    Append-only long-term archive table for expired AuditLog records.
+    Protected by PostgreSQL trigger rejecting UPDATE and unauthorized DELETE.
+    """
+
+    __tablename__ = 'audit_logs_archive'
+
+    level = Column(Enum(AuditLevel), default=AuditLevel.INFO, nullable=False, index=True)
+    category = Column(Enum(AuditCategory), nullable=False, index=True)
+    actor_type = Column(String(20), nullable=False)
+    actor_id = Column(String(100), nullable=False, index=True)
+    action = Column(String(100), nullable=False)
+    description = Column(Text, nullable=True)
+    target_type = Column(String(50), nullable=True)
+    target_id = Column(String(36), nullable=True, index=True)
+    session_id = Column(String(100), nullable=True, index=True)
+    ip_address = Column(String(45), nullable=True)
+    before_state = Column(Text, nullable=True)
+    after_state = Column(Text, nullable=True)
+    metadata_json = Column(Text, nullable=True)
+    screenshot_url = Column(String(500), nullable=True)
+    success = Column(String(5), default='Y', nullable=False)
+    result_message = Column(Text, nullable=True)
+    error_code = Column(String(50), nullable=True)
+    error_details = Column(Text, nullable=True)
+    parent_audit_id = Column(String(36), nullable=True)
+    correlation_id = Column(String(36), nullable=True, index=True)
+    duration_ms = Column(Integer, nullable=True)
+    memory_delta_mb = Column(Integer, nullable=True)
+
+    archived_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    archive_batch_id = Column(String(36), nullable=True, index=True)
+
+    __table_args__ = (
+        Index('idx_audit_archive_created_at', 'created_at'),
+        Index('idx_audit_archive_archived_at', 'archived_at'),
+        Index('idx_audit_archive_actor_action', 'actor_id', 'action'),
+        Index('idx_audit_archive_correlation', 'correlation_id'),
+    )
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if not self.agentium_id:
+            import uuid as _uuid
+            self.agentium_id = f"A{_uuid.uuid4().hex[:9]}"
+
+    @classmethod
+    def from_audit_log(
+        cls,
+        entry: AuditLog,
+        archived_at: datetime,
+        batch_id: str,
+    ) -> "AuditLogArchive":
+        """Create an AuditLogArchive snapshot from an AuditLog row."""
+        return cls(
+            id=entry.id,
+            agentium_id=entry.agentium_id,
+            created_at=entry.created_at,
+            updated_at=entry.updated_at,
+            is_active=entry.is_active,
+            deleted_at=entry.deleted_at,
+            level=entry.level,
+            category=entry.category,
+            actor_type=entry.actor_type,
+            actor_id=entry.actor_id,
+            action=entry.action,
+            description=entry.description,
+            target_type=entry.target_type,
+            target_id=entry.target_id,
+            session_id=entry.session_id,
+            ip_address=entry.ip_address,
+            before_state=entry.before_state,
+            after_state=entry.after_state,
+            metadata_json=entry.metadata_json,
+            screenshot_url=entry.screenshot_url,
+            success=entry.success,
+            result_message=entry.result_message,
+            error_code=entry.error_code,
+            error_details=entry.error_details,
+            parent_audit_id=entry.parent_audit_id,
+            correlation_id=entry.correlation_id,
+            duration_ms=entry.duration_ms,
+            memory_delta_mb=entry.memory_delta_mb,
+            archived_at=archived_at,
+            archive_batch_id=batch_id,
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Serialize archived audit log in the same shape as AuditLog.to_dict()."""
+        base = super().to_dict()
+        base.update({
+            'level': self.level.value if self.level else None,
+            'category': self.category.value if self.category else None,
+            'actor': {'type': self.actor_type, 'id': self.actor_id},
+            'action': self.action,
+            'description': self.description,
+            'target': {'type': self.target_type, 'id': self.target_id} if self.target_id else None,
+            'context': {'session_id': self.session_id, 'ip': self.ip_address},
+            'result': {
+                'success': self.success == 'Y',
+                'message': self.result_message,
+                'error_code': self.error_code,
+            },
+            'correlation_id': self.correlation_id,
+            'duration_ms': self.duration_ms,
+            'archived': True,
+            'archived_at': self.archived_at.isoformat() if self.archived_at else None,
+            'archive_batch_id': self.archive_batch_id,
+        })
+        return base

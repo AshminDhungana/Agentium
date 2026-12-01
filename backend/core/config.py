@@ -134,6 +134,8 @@ class Settings(BaseSettings):
     
     # Phase 9: Memory Management — retention / archival periods
     AUDIT_LOG_RETENTION_DAYS: int = Field(default=90, env="AUDIT_LOG_RETENTION_DAYS")
+    AUDIT_LOG_ARCHIVE_ENABLED: bool = Field(default=True, env="AUDIT_LOG_ARCHIVE_ENABLED")
+    AUDIT_LOG_ARCHIVE_RETENTION_DAYS: int = Field(default=365, env="AUDIT_LOG_ARCHIVE_RETENTION_DAYS")
     TASK_ARCHIVE_DAYS: int = Field(default=30, env="TASK_ARCHIVE_DAYS")
     CONSTITUTION_MAX_VERSIONS: int = Field(default=10, env="CONSTITUTION_MAX_VERSIONS")
     

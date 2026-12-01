@@ -13,14 +13,15 @@ import os
 import glob
 import subprocess
 import time
+import uuid
 
 from backend.models.database import get_db_context
-from backend.models.entities.audit import AuditLog
+from backend.models.entities.audit import AuditLog, AuditLogArchive
 from backend.models.entities.task import Task
 from backend.models.entities.constitution import Constitution
 from backend.services.alert_manager import AlertManager
 from backend.models.entities.monitoring import MonitoringAlert, ViolationSeverity
-from backend.core.audit_immutability import audit_maintenance_mode
+from backend.core.audit_immutability import audit_maintenance_mode, audit_archive_purge_mode
 from backend.core.config import settings
 from backend.models.database import get_system_agent_id
 
@@ -81,41 +82,95 @@ class DatabaseMaintenanceService:
         batch_size: int = 1000,
         sleep_ms: int = 50,
     ) -> int:
-        """Soft-delete (archive) AuditLog rows older than `cutoff` in chunks.
+        """Copy expired AuditLog rows to `audit_logs_archive` and soft-delete in `audit_logs`.
 
         Audit logs are immutable at the DB level (DELETE is forbidden by
-        `audit_logs_immutability_trigger`). Archival sets `is_active = False`
-        and `deleted_at = now` inside `audit_maintenance_mode(db)` per chunk
-        so `SET LOCAL` applies to each committed batch.
+        `audit_logs_immutability_trigger`). When `AUDIT_LOG_ARCHIVE_ENABLED` is
+        True, rows older than `cutoff` are first copied idempotently into the
+        append-only `audit_logs_archive` table, then soft-deleted (`is_active = False`,
+        `deleted_at = now`) inside `audit_maintenance_mode(db)` per chunk so
+        `SET LOCAL` applies to each committed batch.
         """
         total = 0
+        batch_id = str(uuid.uuid4())
         while True:
             now = datetime.utcnow()
             with db.begin_nested():
-                with audit_maintenance_mode(db):
-                    ids_subq = (
-                        db.query(AuditLog.id)
-                        .filter(
-                            AuditLog.created_at < cutoff,
-                            AuditLog.is_active.is_(True),
-                            AuditLog.deleted_at.is_(None),
+                rows = (
+                    db.query(AuditLog)
+                    .filter(
+                        AuditLog.created_at < cutoff,
+                        AuditLog.is_active.is_(True),
+                        AuditLog.deleted_at.is_(None),
+                    )
+                    .limit(batch_size)
+                    .all()
+                )
+                if not rows:
+                    count = 0
+                else:
+                    row_ids = [r.id for r in rows]
+                    if settings.AUDIT_LOG_ARCHIVE_ENABLED:
+                        existing_ids = {
+                            r[0]
+                            for r in db.query(AuditLogArchive.id)
+                            .filter(AuditLogArchive.id.in_(row_ids))
+                            .all()
+                        }
+                        for row in rows:
+                            if row.id not in existing_ids:
+                                db.add(
+                                    AuditLogArchive.from_audit_log(
+                                        row, archived_at=now, batch_id=batch_id
+                                    )
+                                )
+                        db.flush()
+
+                    with audit_maintenance_mode(db):
+                        count = (
+                            db.query(AuditLog)
+                            .filter(AuditLog.id.in_(row_ids))
+                            .update(
+                                {
+                                    AuditLog.is_active: False,
+                                    AuditLog.deleted_at: now,
+                                    AuditLog.updated_at: now,
+                                },
+                                synchronize_session="fetch",
+                            )
                         )
+            if count == 0:
+                break
+            total += count
+            db.commit()
+            if sleep_ms > 0:
+                await asyncio.sleep(sleep_ms / 1000)
+        return total
+
+    @staticmethod
+    async def _chunked_purge_expired_archive(
+        db: Session,
+        archive_cutoff: datetime,
+        batch_size: int = 1000,
+        sleep_ms: int = 50,
+    ) -> int:
+        """Purge `audit_logs_archive` rows older than `archive_cutoff` under purge mode."""
+        total = 0
+        while True:
+            with db.begin_nested():
+                with audit_archive_purge_mode(db):
+                    ids_subq = (
+                        db.query(AuditLogArchive.id)
+                        .filter(AuditLogArchive.created_at < archive_cutoff)
                         .limit(batch_size)
                         .subquery()
                     )
                     count = (
-                        db.query(AuditLog)
-                        .filter(AuditLog.id.in_(ids_subq))
-                        .update(
-                            {
-                                AuditLog.is_active: False,
-                                AuditLog.deleted_at: now,
-                                AuditLog.updated_at: now,
-                            },
-                            synchronize_session="fetch",
-                        )
+                        db.query(AuditLogArchive)
+                        .filter(AuditLogArchive.id.in_(ids_subq))
+                        .delete(synchronize_session="fetch")
                     )
-            if count == 0:
+            if not isinstance(count, int) or count <= 0:
                 break
             total += count
             db.commit()
@@ -130,17 +185,19 @@ class DatabaseMaintenanceService:
         Async because it `await`s chunked maintenance helpers. Tests
         drive one tick at a time without spinning the 24-hour sleep loop.
 
-        Audit logs are soft-deleted (archived) under `audit_maintenance_mode`
-        rather than hard-deleted, preserving the immutable audit trail.
+        Audit logs are copied to `audit_logs_archive` and soft-deleted under
+        `audit_maintenance_mode` rather than hard-deleted, preserving the
+        immutable audit trail.
         """
         with get_db_context() as db:
             report = {
                 "audit_logs_archived": 0,
+                "audit_logs_archive_purged": 0,
                 "tasks_deleted": 0,
                 "constitution_versions_pruned": 0,
             }
 
-            # 1. Archive (soft-delete) Audit Logs older than configured retention
+            # 1. Archive (copy to archive table + soft-delete) Audit Logs older than configured retention
             audit_cutoff = datetime.utcnow() - timedelta(
                 days=settings.AUDIT_LOG_RETENTION_DAYS
             )
@@ -150,6 +207,18 @@ class DatabaseMaintenanceService:
                     cutoff=audit_cutoff,
                 )
             )
+
+            # 1b. Purge expired archive rows if bounded archive retention (> 0 days) is configured
+            if settings.AUDIT_LOG_ARCHIVE_ENABLED and settings.AUDIT_LOG_ARCHIVE_RETENTION_DAYS > 0:
+                archive_cutoff = datetime.utcnow() - timedelta(
+                    days=settings.AUDIT_LOG_ARCHIVE_RETENTION_DAYS
+                )
+                report["audit_logs_archive_purged"] = (
+                    await DatabaseMaintenanceService._chunked_purge_expired_archive(
+                        db=db,
+                        archive_cutoff=archive_cutoff,
+                    )
+                )
 
             # 2. Archive completed/cancelled/failed tasks older than
             #    configured archive period
@@ -606,6 +675,7 @@ class DatabaseMaintenanceService:
                 )
                 .count()
             ),
+            "audit_logs_archived_total": db.query(AuditLogArchive).count(),
             "tasks_eligible_for_archive": (
                 db.query(Task)
                 .filter(
@@ -620,6 +690,8 @@ class DatabaseMaintenanceService:
             "max_kept_versions": settings.CONSTITUTION_MAX_VERSIONS,
             "retention_config": {
                 "audit_log_days": settings.AUDIT_LOG_RETENTION_DAYS,
+                "audit_log_archive_enabled": settings.AUDIT_LOG_ARCHIVE_ENABLED,
+                "audit_log_archive_days": settings.AUDIT_LOG_ARCHIVE_RETENTION_DAYS,
                 "task_archive_days": settings.TASK_ARCHIVE_DAYS,
             },
         }

@@ -420,3 +420,10 @@ def test_get_maintenance_report_returns_zero_on_empty_db(db):
     assert "retention_config" in report
     assert "audit_log_days" in report["retention_config"]
     assert "task_archive_days" in report["retention_config"]
+
+
+def test_audit_log_archive_config_defaults():
+    """Verify archive retention defaults align with compliance policy."""
+    assert settings.AUDIT_LOG_RETENTION_DAYS == 90
+    assert settings.AUDIT_LOG_ARCHIVE_ENABLED is True
+    assert settings.AUDIT_LOG_ARCHIVE_RETENTION_DAYS == 365

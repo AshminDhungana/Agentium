@@ -17,7 +17,7 @@ import psutil  # FIX: added for reliable system metrics (replaces fragile sudo s
 from backend.models.database import get_db
 from backend.services.host_access import HostAccessService, RestrictedHostAccess
 from backend.api.middleware.auth import get_current_user  # Use your existing auth
-from backend.models.entities.audit import AuditLog, AuditLevel, AuditCategory
+from backend.models.entities.audit import AuditLog, AuditLogArchive, AuditLevel, AuditCategory
 from backend.models.entities.user import User  # Your user model
 from pydantic import BaseModel
 
@@ -331,24 +331,37 @@ async def get_audit_logs(
     level: Optional[str] = None,
     start_time: Optional[datetime] = None,
     end_time: Optional[datetime] = None,
+    include_archived: bool = False,
     limit: int = Query(100, le=1000),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_sovereign_user)
 ):
     """Get detailed audit logs with filtering."""
-    query = db.query(AuditLog).order_by(AuditLog.created_at.desc())
+    def _apply_filters(q, model):
+        if agentium_id:
+            q = q.filter(model.actor_id == agentium_id)
+        if level:
+            q = q.filter(model.level == level)
+        if start_time:
+            q = q.filter(model.created_at >= start_time)
+        if end_time:
+            q = q.filter(model.created_at <= end_time)
+        return q
 
-    if agentium_id:
-        query = query.filter(AuditLog.actor_id == agentium_id)
-    if level:
-        query = query.filter(AuditLog.level == level)
-    if start_time:
-        query = query.filter(AuditLog.created_at >= start_time)
-    if end_time:
-        query = query.filter(AuditLog.created_at <= end_time)
+    active_query = db.query(AuditLog)
+    if not include_archived:
+        active_query = active_query.filter(AuditLog.is_active.is_(True))
+    active_logs = _apply_filters(active_query, AuditLog).order_by(AuditLog.created_at.desc()).limit(limit).all()
 
-    logs = query.limit(limit).all()
-    return [log.to_dict() for log in logs]
+    if not include_archived:
+        return [log.to_dict() for log in active_logs]
+
+    archive_query = _apply_filters(db.query(AuditLogArchive), AuditLogArchive)
+    archived_logs = archive_query.order_by(AuditLogArchive.created_at.desc()).limit(limit).all()
+
+    combined = active_logs + archived_logs
+    combined.sort(key=lambda item: item.created_at, reverse=True)
+    return [log.to_dict() for log in combined[:limit]]
 
 # ── Agent block / unblock ─────────────────────────────────────────────────────
 
