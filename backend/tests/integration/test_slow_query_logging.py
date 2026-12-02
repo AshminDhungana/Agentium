@@ -3,9 +3,12 @@ Verification that PostgreSQL slow-query logging (pg_stat_statements) is
 actually enabled. If the extension is not created in the database, every
 slow-query read path silently returns empty and the feature is dead.
 """
+import json
 from sqlalchemy import text
 
+from backend.models.entities.audit import AuditCategory, AuditLevel, AuditLog
 from backend.services.slow_query_service import get_slow_queries, get_summary
+from backend.services.tasks.task_executor import log_slow_query_summary_daily
 
 
 def test_pg_stat_statements_available(db_session):
@@ -35,3 +38,47 @@ def test_slow_queries_endpoint_returns_data(client, auth_headers):
     body = response.json()
     assert body.get("success") is True
     assert "slow_queries" in body
+
+
+def test_log_slow_query_summary_daily_populates_audit_log(db_session):
+    """Celery slow-query task must extract pg_stat_statements rows and persist AuditLog."""
+    before_count = (
+        db_session.query(AuditLog)
+        .filter(AuditLog.action == "slow_query_summary")
+        .count()
+    )
+
+    db_session.execute(text("SELECT pg_sleep(0.6)"))
+    db_session.commit()
+
+    result = log_slow_query_summary_daily()
+    assert result.get("status") == "completed"
+    assert result.get("queries_found", 0) >= 1
+
+    db_session.expire_all()
+    after_count = (
+        db_session.query(AuditLog)
+        .filter(AuditLog.action == "slow_query_summary")
+        .count()
+    )
+    assert after_count == before_count + 1
+
+    latest = (
+        db_session.query(AuditLog)
+        .filter(AuditLog.action == "slow_query_summary")
+        .order_by(AuditLog.created_at.desc())
+        .first()
+    )
+    assert latest is not None
+    assert latest.level == AuditLevel.WARNING
+    assert latest.category == AuditCategory.SYSTEM
+    assert latest.actor_type == "system"
+    assert latest.actor_id == "DB_MONITOR"
+
+    after_state = json.loads(latest.after_state)
+    assert after_state["summary"]["available"] is True
+    assert len(after_state["top_slow_queries"]) >= 1
+    assert any(
+        "pg_sleep" in (q.get("query_preview") or "")
+        for q in after_state["top_slow_queries"]
+    )

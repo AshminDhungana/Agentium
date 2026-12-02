@@ -2007,8 +2007,7 @@ def log_slow_query_summary_daily():
             summary = get_summary(db)
             
             if queries:
-                AuditLog.log(
-                    db=db,
+                entry = AuditLog.log(
                     level=AuditLevel.WARNING,
                     category=AuditCategory.SYSTEM,
                     actor_type="system",
@@ -2017,9 +2016,11 @@ def log_slow_query_summary_daily():
                     description=f"Slow query daily report: found {len(queries)} queries with avg > 500ms",
                     after_state={
                         "summary": summary,
-                        "top_slow_queries": [dataclasses.asdict(q) for q in queries]
-                    }
+                        "top_slow_queries": [dataclasses.asdict(q) for q in queries],
+                    },
                 )
+                db.add(entry)
+                db.commit()
             return {
                 "status": "completed",
                 "queries_found": len(queries),
