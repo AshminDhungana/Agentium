@@ -445,7 +445,7 @@ if _HAS_LOCUST:
         weight so the provider-facing load dominates a provider-focused run.
         """
         weight = 100
-        wait_time = between(0.05, 0.2)
+        wait_time = between(0.08, 0.25)
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)

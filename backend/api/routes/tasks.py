@@ -113,7 +113,7 @@ def _serialize(task: Task) -> dict:
         500: {"description": "Internal Server Error", "model": ErrorResponseExample},
     },
 )
-async def create_task(
+def create_task(
     request: Request,
     task_data: TaskCreate,
     current_user: dict = Depends(get_current_active_user),
@@ -201,7 +201,7 @@ async def create_task(
         500: {"description": "Internal Server Error", "model": ErrorResponseExample},
     },
 )
-async def list_tasks(
+def list_tasks(
     status: Optional[str] = Query(None),
     agent_id: Optional[str] = Query(None),
     parent_task_id: Optional[str] = Query(None),  # Filter by parent

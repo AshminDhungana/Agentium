@@ -133,7 +133,7 @@ class WebSocketUser(User):
             self.ws = None
             self.connected = False
 
-    @task(3)
+    @task(10)
     def heartbeat(self):
         """Send ping message and verify pong response with request_id correlation."""
         if not self.ws or not self.connected:
