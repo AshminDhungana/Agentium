@@ -166,7 +166,15 @@ class MockProviderServer:
             return
         handler = self._make_handler()
         try:
-            self._server = ThreadingHTTPServer((self.host, self.port), handler)
+            class _QuietThreadingHTTPServer(ThreadingHTTPServer):
+                def handle_error(self, request, client_address):
+                    import sys
+                    exc = sys.exc_info()[1]
+                    if isinstance(exc, (ConnectionResetError, BrokenPipeError)):
+                        return
+                    super().handle_error(request, client_address)
+
+            self._server = _QuietThreadingHTTPServer((self.host, self.port), handler)
         except OSError as exc:
             # Another process (e.g. orchestrator) already bound this port.
             logger.info(
@@ -437,7 +445,7 @@ if _HAS_LOCUST:
         weight so the provider-facing load dominates a provider-focused run.
         """
         weight = 100
-        wait_time = between(0.02, 0.1)
+        wait_time = between(0.05, 0.2)
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)

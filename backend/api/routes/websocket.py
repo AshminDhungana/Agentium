@@ -168,52 +168,40 @@ class ConnectionManager:
 
         username = payload["sub"]
 
-        try:
+        def _lookup_head_sync():
             with get_fresh_db() as db:
                 head = db.query(HeadOfCouncil).filter_by(agentium_id="00001").first()
                 if not head:
-                    # Head of Council not yet created.  Two sub-cases:
-                    #
-                    # 1. genesis_triggered=False — no API key has been saved yet.
-                    #    The frontend should stay silent; showing a banner here
-                    #    would be premature (the user hasn't done anything yet).
-                    #
-                    # 2. genesis_triggered=True — an API key exists so genesis
-                    #    has been kicked off and is still running.  The frontend
-                    #    shows a "System Initializing…" banner and polls every 10 s.
-                    #
-                    # We determine this by checking whether any UserModelConfig row
-                    # exists, which is created when the user saves their first API
-                    # key on the Models page (POST /api/v1/models/configs).
                     genesis_triggered = False
                     try:
                         from backend.models.entities import UserModelConfig
                         genesis_triggered = db.query(UserModelConfig).limit(1).first() is not None
                     except Exception:
                         pass  # if the table doesn't exist yet, treat as not triggered
+                    return None, None, genesis_triggered
+                return head.id, head.agentium_id, False
 
-                    try:
-                        await websocket.send_json({
-                            "type":              "system_not_ready",
-                            # genesis_triggered tells the frontend whether to show
-                            # the initializing banner (True) or stay silent (False).
-                            "genesis_triggered": genesis_triggered,
-                            "content":           (
-                                "System is initializing — genesis is running. "
-                                "This usually takes under a minute."
-                            ) if genesis_triggered else (
-                                "System is not yet initialized. "
-                                "Please add an API key on the Models page — "
-                                "genesis will start automatically."
-                            ),
-                            "timestamp":         datetime.utcnow().isoformat(),
-                        })
-                    except Exception:
-                        pass  # socket may already be closing
-                    await websocket.close(code=1013, reason="Genesis in progress — Head of Council not yet created")
-                    return None
-                head_agent_id    = head.id
-                head_agentium_id = head.agentium_id
+        try:
+            head_agent_id, head_agentium_id, genesis_triggered = await asyncio.to_thread(_lookup_head_sync)
+            if not head_agent_id:
+                try:
+                    await websocket.send_json({
+                        "type":              "system_not_ready",
+                        "genesis_triggered": genesis_triggered,
+                        "content":           (
+                            "System is initializing — genesis is running. "
+                            "This usually takes under a minute."
+                        ) if genesis_triggered else (
+                            "System is not yet initialized. "
+                            "Please add an API key on the Models page — "
+                            "genesis will start automatically."
+                        ),
+                        "timestamp":         datetime.utcnow().isoformat(),
+                    })
+                except Exception:
+                    pass  # socket may already be closing
+                await websocket.close(code=1013, reason="Genesis in progress — Head of Council not yet created")
+                return None
         except Exception as exc:
             await websocket.close(code=1011, reason=f"DB error during auth: {exc}")
             return None

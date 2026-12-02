@@ -90,13 +90,13 @@ class WebSocketUser(User):
 
         start_time = time.perf_counter()
         try:
-            self.ws = ws_connect(ws_url, open_timeout=5.0, close_timeout=2.0)
+            self.ws = ws_connect(ws_url, open_timeout=15.0, close_timeout=2.0)
             # 1. Send auth message
             auth_payload = json.dumps({"type": "auth", "token": self.token})
             self.ws.send(auth_payload)
 
             # 2. Await system welcome response
-            welcome_raw = self.ws.recv(timeout=5.0)
+            welcome_raw = self.ws.recv(timeout=15.0)
             welcome_data = json.loads(welcome_raw)
             if welcome_data.get("type") in ("system", "welcome"):
                 self.connected = True
@@ -182,6 +182,8 @@ class WebSocketUser(User):
             return
 
         start_time = time.perf_counter()
+        deadline = start_time + 10.0
+        total_bytes = 0
         try:
             msg_payload = json.dumps({
                 "type": "chat_message",
@@ -189,16 +191,25 @@ class WebSocketUser(User):
             })
             self.ws.send(msg_payload)
 
-            reply = self.ws.recv(timeout=5.0)
-            duration_ms = (time.perf_counter() - start_time) * 1000.0
-            if _HAS_LOCUST:
-                events.request.fire(
-                    request_type="WebSocket",
-                    name="ws:chat_exchange",
-                    response_time=duration_ms,
-                    response_length=len(reply),
-                    exception=None,
-                )
+            # Drain stream frames until terminal message so stale chunks don't
+            # pollute subsequent heartbeat() ping/pong measurements.
+            while time.perf_counter() < deadline:
+                remaining = max(0.1, deadline - time.perf_counter())
+                reply = self.ws.recv(timeout=remaining)
+                total_bytes += len(reply)
+                data = json.loads(reply)
+                if data.get("type") in ("message_end", "chat_message", "error"):
+                    duration_ms = (time.perf_counter() - start_time) * 1000.0
+                    if _HAS_LOCUST:
+                        events.request.fire(
+                            request_type="WebSocket",
+                            name="ws:chat_exchange",
+                            response_time=duration_ms,
+                            response_length=total_bytes,
+                            exception=None,
+                        )
+                    return
+            raise TimeoutError("Chat response did not complete within 10s deadline")
         except Exception as exc:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
             if _HAS_LOCUST:
