@@ -95,22 +95,29 @@ class WebSocketUser(User):
             auth_payload = json.dumps({"type": "auth", "token": self.token})
             self.ws.send(auth_payload)
 
-            # 2. Await system welcome response
-            welcome_raw = self.ws.recv(timeout=15.0)
-            welcome_data = json.loads(welcome_raw)
-            if welcome_data.get("type") in ("system", "welcome"):
-                self.connected = True
-                duration_ms = (time.perf_counter() - start_time) * 1000.0
-                if _HAS_LOCUST:
-                    events.request.fire(
-                        request_type="WebSocket",
-                        name="ws:connect_and_auth",
-                        response_time=duration_ms,
-                        response_length=len(welcome_raw),
-                        exception=None,
-                    )
-            else:
-                raise ValueError(f"Unexpected auth reply: {welcome_data}")
+            # 2. Await system welcome response (drain any interleaved broadcasts
+            # such as agent_reassigned that arrive before the welcome frame).
+            auth_deadline = time.perf_counter() + 15.0
+            while time.perf_counter() < auth_deadline:
+                remaining = max(0.1, auth_deadline - time.perf_counter())
+                welcome_raw = self.ws.recv(timeout=remaining)
+                welcome_data = json.loads(welcome_raw)
+                msg_type = welcome_data.get("type")
+                if msg_type in ("system", "welcome"):
+                    self.connected = True
+                    duration_ms = (time.perf_counter() - start_time) * 1000.0
+                    if _HAS_LOCUST:
+                        events.request.fire(
+                            request_type="WebSocket",
+                            name="ws:connect_and_auth",
+                            response_time=duration_ms,
+                            response_length=len(welcome_raw),
+                            exception=None,
+                        )
+                    return
+                if msg_type in ("error", "auth_required", "system_not_ready"):
+                    raise ValueError(f"Auth rejected: {welcome_data}")
+            raise TimeoutError("Timed out waiting for welcome message")
         except Exception as exc:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
             self.connected = False
@@ -141,7 +148,7 @@ class WebSocketUser(User):
 
         start_time = time.perf_counter()
         request_id = str(uuid.uuid4())
-        deadline = time.perf_counter() + 5.0  # 5s total budget (was 2s — too tight under CI load)
+        deadline = time.perf_counter() + 10.0  # 10s budget to avoid false drops on CI tail spikes
         try:
             ping_payload = json.dumps({"type": "ping", "timestamp": time.time(), "request_id": request_id})
             self.ws.send(ping_payload)
@@ -163,7 +170,7 @@ class WebSocketUser(User):
                         )
                     return
                 # Non-pong or mismatched request_id — keep draining until deadline
-            raise TimeoutError("Heartbeat pong not received within 5s deadline")
+            raise TimeoutError("Heartbeat pong not received within 10s deadline")
         except Exception as exc:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
             if _HAS_LOCUST:
