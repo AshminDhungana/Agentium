@@ -31,9 +31,9 @@ def test_slow_query_captured_after_pg_sleep(db_session):
     )
 
 
-def test_slow_queries_endpoint_returns_data(client, auth_headers):
+async def test_slow_queries_endpoint_returns_data(client, auth_headers):
     """GET /admin/slow-queries must succeed for an admin and return the list key."""
-    response = client.get("/api/v1/admin/slow-queries", headers=auth_headers)
+    response = await client.get("/api/v1/admin/slow-queries", headers=auth_headers)
     assert response.status_code == 200
     body = response.json()
     assert body.get("success") is True
@@ -82,3 +82,43 @@ def test_log_slow_query_summary_daily_populates_audit_log(db_session):
         "pg_sleep" in (q.get("query_preview") or "")
         for q in after_state["top_slow_queries"]
     )
+
+
+async def test_admin_slow_queries_endpoint_returns_populated_data(client, auth_headers, db_session):
+    """
+    GET /admin/slow-queries must return non-empty slow query data after slow queries are generated.
+    """
+    from sqlalchemy import text
+
+    # 1. Generate a slow query in the database
+    db_session.execute(text("SELECT pg_sleep(0.6)"))
+    db_session.commit()
+
+    # 2. Call the actual HTTP endpoint
+    response = await client.get("/api/v1/admin/slow-queries", headers=auth_headers)
+
+    # 3. Verify successful response
+    assert response.status_code == 200
+    body = response.json()
+    assert body.get("success") is True
+    assert "slow_queries" in body
+
+    # 4. Verify data is POPULATED (non-empty)
+    slow_queries = body["slow_queries"]
+    assert isinstance(slow_queries, list)
+    assert len(slow_queries) >= 1, "Expected at least one slow query in response"
+
+    # 5. Verify the returned query data structure
+    sq = slow_queries[0]
+    assert "query_hash" in sq
+    assert "query_preview" in sq
+    assert "call_count" in sq
+    assert "avg_duration_ms" in sq
+    assert "total_duration_ms" in sq
+    assert "min_duration_ms" in sq
+    assert "max_duration_ms" in sq
+    assert "rows_per_call" in sq
+    assert "last_seen" in sq
+
+    # 6. Verify it's actually our pg_sleep query
+    assert any("pg_sleep" in (q.get("query_preview") or "") for q in slow_queries)
