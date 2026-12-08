@@ -3,9 +3,9 @@
  */
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { monitoringService } from '../services/monitoring';
+import { monitoringService, FrontendError, FrontendErrorsResponse } from '../services/monitoring';
 import { MonitoringDashboard, ViolationReport, AgentHealthReport } from '../types';
-import { useWebSocketStore } from '../store/websocketStore';
+import { useWebSocketStore } from '@/store/websocketStore';
 import { ProviderResiliencePanel } from '../components/monitoring/ProviderResiliencePanel';
 import { ErrorState } from '@/components/ui/ErrorState';
 import {
@@ -18,12 +18,14 @@ import {
     Zap,
     CheckCircle,
     ChevronDown,
+    ChevronUp,
     Filter,
     XCircle,
     HeartPulse,
     RotateCcw,
     ShieldAlert,
-    Wrench
+    Wrench,
+    Bug
 } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
@@ -32,7 +34,7 @@ import { showToast } from '@/hooks/useToast';
 const KNOWN_MONITOR_IDS  = ['00001', '00002', '00003'];
 const REFRESH_INTERVAL_MS = 30_000;
 
-type Tab = 'dashboard' | 'violations' | 'recovery' | 'operations' | 'sla' | 'incidents' | 'chaos' | 'slow_queries';
+type Tab = 'dashboard' | 'violations' | 'recovery' | 'operations' | 'frontend_errors' | 'sla' | 'incidents' | 'chaos' | 'slow_queries';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -878,6 +880,481 @@ function SlowQueriesTab() {
     );
 }
 
+// ─── Frontend Errors Tab ──────────────────────────────────────────────────────
+
+interface FrontendErrorsTabProps {
+  /** Optional initial data for SSR/hydration scenarios */
+  initialErrors?: FrontendError[];
+  initialTotal?: number;
+  initialFilters?: {
+    days: number;
+    error_name: string | null;
+    url_contains: string | null;
+  };
+}
+
+const FrontendErrorsTab: React.FC<FrontendErrorsTabProps> = ({
+  initialErrors = [],
+  initialTotal = 0,
+  initialFilters = { days: 7, error_name: null, url_contains: null },
+}) => {
+  const [errors, setErrors] = useState<FrontendError[]>(initialErrors);
+  const [total, setTotal] = useState<number>(initialTotal);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialErrors.length);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Filters
+  const [filters, setFilters] = useState<{
+    days: number;
+    error_name: string;
+    url_contains: string;
+  }>({
+    days: initialFilters.days,
+    error_name: initialFilters.error_name || '',
+    url_contains: initialFilters.url_contains || '',
+  });
+
+  // Pagination
+  const [limit, setLimit] = useState(50);
+  const [offset, setOffset] = useState(0);
+
+  // UI state
+  const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const lastMessage = useWebSocketStore((s: any) => s.lastMessage);
+
+  // Debounced filter fetch
+  const fetchErrors = useCallback(async (silent = false, newOffset = 0, newFilters?: typeof filters) => {
+    if (!silent) setIsLoading(true);
+    else setIsRefreshing(true);
+    setError(null);
+
+    const activeFilters = newFilters ?? filters;
+    const params = {
+      days: activeFilters.days,
+      limit,
+      offset: newOffset,
+      error_name: activeFilters.error_name || undefined,
+      url_contains: activeFilters.url_contains || undefined,
+    };
+
+    try {
+      const response = await monitoringService.getFrontendErrors(params);
+      setErrors(response.errors);
+      setTotal(response.total);
+      if (newFilters) {
+        setFilters({
+          days: response.filters.days,
+          error_name: response.filters.error_name || '',
+          url_contains: response.filters.url_contains || '',
+        });
+      }
+      setOffset(newOffset);
+    } catch (err: any) {
+      console.error('Failed to fetch frontend errors:', err);
+      setError(err.response?.data?.detail || 'Failed to load frontend errors');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [filters, limit]);
+
+  // Initial load
+  useEffect(() => {
+    if (!initialErrors.length) {
+      fetchErrors();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // WebSocket: refresh on frontend_error event
+  useEffect(() => {
+    if (!lastMessage) return;
+    const data = lastMessage as any;
+    if (data.type === 'frontend_error' || data.event === 'frontend_error') {
+      fetchErrors(true, 0);
+    }
+  }, [lastMessage, fetchErrors]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Handle filter changes (debounced)
+  const handleFilterChange = (key: keyof typeof filters, value: string | number) => {
+    setFilters(prev => ({ ...prev, [key]: value }));
+    // Debounce the actual fetch
+    const timeout = setTimeout(() => {
+      fetchErrors(false, 0, { ...filters, [key]: value });
+    }, 300);
+    return () => clearTimeout(timeout);
+  };
+
+  const handlePageChange = (newOffset: number) => {
+    fetchErrors(false, newOffset);
+  };
+
+  const handleExpandRow = (id: string) => {
+    setExpandedRow(prev => (prev === id ? null : id));
+  };
+
+  const formatDate = (iso: string) => new Date(iso).toLocaleString();
+
+  const truncate = (str: string, len: number) =>
+    str.length > len ? str.slice(0, len) + '…' : str;
+
+  if (isLoading) {
+    return (
+      <div className="bg-white dark:bg-[#161b27] border border-gray-200 dark:border-[#1e2535] rounded-xl p-8">
+        <div className="flex items-center justify-center gap-3 text-gray-600 dark:text-gray-400">
+          <LoadingSpinner size="md" />
+          <span>Loading frontend errors…</span>
+        </div>
+      </div>
+    );
+  }
+
+  const totalPages = Math.ceil(total / limit);
+  const currentPage = Math.floor(offset / limit) + 1;
+
+  // Empty state extracted to help TypeScript parse the complex JSX
+  const emptyState = (
+    <div className="text-center py-16">
+      <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mx-auto mb-4 border border-gray-200 dark:border-gray-700">
+        <Bug className="w-8 h-8 text-gray-400" />
+      </div>
+      <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-1">No Frontend Errors</h3>
+      <p className="text-gray-600 dark:text-gray-400 mb-4">
+        {filters.error_name || filters.url_contains
+          ? 'Try adjusting your filters to find matching errors.'
+          : 'No frontend errors have been reported in the selected time window.'}
+      </p>
+      {(filters.error_name || filters.url_contains) && (
+        <button
+          onClick={() => {
+            setFilters({ days: 7, error_name: '', url_contains: '' });
+            fetchErrors(false, 0, { days: 7, error_name: '', url_contains: '' });
+          }}
+          className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+        >
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* ── Filters ────────────────────────────────────────────────────── */}
+      <div className="bg-white dark:bg-[#161b27] border border-gray-200 dark:border-[#1e2535] rounded-xl p-4 sm:p-6">
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+          <Bug className="w-4 h-4 text-red-500" />
+          Filters
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Days */}
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Time Window (days)
+            </label>
+            <select
+              value={filters.days}
+              onChange={e => handleFilterChange('days', Number(e.target.value))}
+              className="w-full appearance-none text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg px-3 py-2 bg-white dark:bg-[#0f1117] text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value={1}>Last 24 hours</option>
+              <option value={3}>Last 3 days</option>
+              <option value={7}>Last 7 days</option>
+              <option value={14}>Last 14 days</option>
+              <option value={30}>Last 30 days</option>
+            </select>
+          </div>
+
+          {/* Error Name */}
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Error Name
+            </label>
+            <input
+              type="text"
+              value={filters.error_name}
+              onChange={e => handleFilterChange('error_name', e.target.value)}
+              placeholder="e.g., TypeError, ReferenceError"
+              className="w-full text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg px-3 py-2 bg-white dark:bg-[#0f1117] text-gray-700 dark:text-gray-300 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* URL Contains */}
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              URL Contains
+            </label>
+            <input
+              type="text"
+              value={filters.url_contains}
+              onChange={e => handleFilterChange('url_contains', e.target.value)}
+              placeholder="e.g., /dashboard, /settings"
+              className="w-full text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg px-3 py-2 bg-white dark:bg-[#0f1117] text-gray-700 dark:text-gray-300 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-end gap-2">
+            <button
+              onClick={() => {
+                setFilters({ days: 7, error_name: '', url_contains: '' });
+                fetchErrors(false, 0, { days: 7, error_name: '', url_contains: '' });
+              }}
+              className="flex-1 text-sm px-3 py-2 border border-gray-200 dark:border-[#1e2535] rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4 inline mr-1" /> Reset
+            </button>
+            <button
+              onClick={() => fetchErrors(true)}
+              disabled={isRefreshing}
+              className="flex-1 text-sm px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >
+              {isRefreshing ? <LoadingSpinner size="sm" /> : 'Refresh'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Error Notice ───────────────────────────────────────────────── */}
+      {error && (
+        <div className="bg-yellow-50 dark:bg-yellow-950/40 border border-yellow-200 dark:border-yellow-800/60 rounded-xl p-4">
+          <div className="flex gap-3">
+            <AlertTriangle className="w-5 h-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-sm font-semibold text-yellow-900 dark:text-yellow-300 mb-1">
+                Failed to Load Errors
+              </h4>
+              <p className="text-sm text-yellow-800 dark:text-yellow-400">{error}</p>
+              <button
+                onClick={() => fetchErrors()}
+                className="mt-2 text-xs text-yellow-700 dark:text-yellow-400 underline hover:no-underline"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Errors Table ───────────────────────────────────────────────── */}
+      <div className="bg-white dark:bg-[#161b27] border border-gray-200 dark:border-[#1e2535] rounded-xl overflow-hidden">
+        {errors.length > 0 ? (
+          <React.Fragment>
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 dark:bg-[#0f1117] border-b border-gray-200 dark:border-[#1e2535]">
+                  <tr>
+                    <th className="p-3 text-left font-semibold text-gray-600 dark:text-gray-400 w-8">
+                      <ChevronDown className="w-4 h-4 mx-auto text-gray-400" />
+                    </th>
+                    <th className="p-3 text-left font-semibold text-gray-600 dark:text-gray-400">Time</th>
+                    <th className="p-3 text-left font-semibold text-gray-600 dark:text-gray-400">Error Name</th>
+                    <th className="p-3 text-left font-semibold text-gray-600 dark:text-gray-400">Message</th>
+                    <th className="p-3 text-left font-semibold text-gray-600 dark:text-gray-400">URL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {errors.map((err, idx) => (
+                    <React.Fragment key={err.id}>
+                      <tr
+                        className={`border-b border-gray-100 dark:border-[#1e2535] hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer ${
+                          expandedRow === err.id ? 'bg-blue-50 dark:bg-blue-950/20' : ''
+                        }`}
+                        onClick={() => handleExpandRow(err.id)}
+                      >
+                        <td className="p-3 text-center text-gray-400">
+                          {expandedRow === err.id ? (
+                            <ChevronUp className="w-4 h-4 mx-auto text-blue-600 dark:text-blue-400" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 mx-auto text-gray-400" />
+                          )}
+                        </td>
+                        <td className="p-3 text-xs text-gray-600 dark:text-gray-400 font-mono whitespace-nowrap">
+                          {formatDate(err.created_at)}
+                        </td>
+                        <td className="p-3">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">
+                            {err.name}
+                          </span>
+                        </td>
+                        <td className="p-3 text-gray-800 dark:text-gray-200 max-w-md truncate" title={err.message}>
+                          {truncate(err.message, 80)}
+                        </td>
+                        <td className="p-3 text-gray-600 dark:text-gray-300 font-mono text-xs max-w-xs truncate" title={err.url}>
+                          {truncate(err.url, 40)}
+                        </td>
+                      </tr>
+                      {/* Expanded Row - Full Error Details */}
+                      {expandedRow === err.id && (
+                        <tr className="bg-blue-50 dark:bg-blue-950/20 border-b border-gray-100 dark:border-[#1e2535]">
+                          <td colSpan={5} className="p-4">
+                            <div className="space-y-4 text-sm">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                  <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">Error Name</span>
+                                  <code className="font-mono text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded block break-all">{err.name}</code>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">Timestamp</span>
+                                  <code className="font-mono text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded block">{formatDate(err.created_at)}</code>
+                                </div>
+                                <div className="sm:col-span-2">
+                                  <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">URL</span>
+                                  <code className="font-mono text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded block break-all">{err.url}</code>
+                                </div>
+                              </div>
+                              <div>
+                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">Message</span>
+                                <pre className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 p-3 rounded overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
+                                  {err.message}
+                                </pre>
+                              </div>
+                              <div>
+                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">Stack Trace</span>
+                                <pre className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 p-3 rounded overflow-x-auto whitespace-pre-wrap max-h-60 overflow-y-auto">
+                                  {err.stack || '(no stack trace)'}
+                                </pre>
+                              </div>
+                              {err.component_stack && (
+                                <div>
+                                  <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">Component Stack</span>
+                                  <pre className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 p-3 rounded overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
+                                    {err.component_stack}
+                                  </pre>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="md:hidden p-4 space-y-3">
+              {errors.map((err) => (
+                <div
+                  key={err.id}
+                  className={`bg-gray-50 dark:bg-[#0f1117] border border-gray-200 dark:border-[#1e2535] rounded-lg p-3 space-y-2 ${
+                    expandedRow === err.id ? 'border-blue-300 dark:border-blue-700' : ''
+                  }`}
+                  onClick={() => handleExpandRow(err.id)}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">
+                          {err.name}
+                        </span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400 font-mono">{formatDate(err.created_at)}</span>
+                      </div>
+                      <p className="mt-1 text-sm text-gray-800 dark:text-gray-200 truncate" title={err.message}>
+                        {truncate(err.message, 100)}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 font-mono truncate" title={err.url}>
+                        {truncate(err.url, 60)}
+                      </p>
+                    </div>
+                    {expandedRow === err.id ? (
+                      <ChevronUp className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 text-gray-400 flex-shrink-0" />
+                    )}
+                  </div>
+
+                  {/* Expanded Details on Mobile */}
+                  {expandedRow === err.id && (
+                    <div className="border-t border-gray-200 dark:border-[#1e2535] pt-3 space-y-3">
+                      <div className="space-y-1">
+                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">Error Name</span>
+                        <code className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded block break-all">{err.name}</code>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">Timestamp</span>
+                        <code className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded block">{formatDate(err.created_at)}</code>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">URL</span>
+                        <code className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded block break-all">{err.url}</code>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">Message</span>
+                        <pre className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 p-2 rounded overflow-x-auto whitespace-pre-wrap max-h-32 overflow-y-auto">{err.message}</pre>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">Stack Trace</span>
+                        <pre className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 p-2 rounded overflow-x-auto whitespace-pre-wrap max-h-48 overflow-y-auto">{err.stack || '(no stack trace)'}</pre>
+                      </div>
+                      {err.component_stack && (
+                        <div className="space-y-1">
+                          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">Component Stack</span>
+                          <pre className="font-mono text-xs text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 p-2 rounded overflow-x-auto whitespace-pre-wrap max-h-32 overflow-y-auto">{err.component_stack}</pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* ── Pagination ───────────────────────────────────────────── */}
+            {totalPages > 1 && (
+              <div className="px-4 py-3 border-t border-gray-200 dark:border-[#1e2535] flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="text-sm text-gray-600 dark:text-gray-400">
+                  Showing {offset + 1}–{Math.min(offset + limit, total)} of {total} errors
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handlePageChange(0)}
+                    disabled={currentPage === 1}
+                    className="px-3 py-1.5 text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    aria-label="First page"
+                  >
+                    {'\xAB\xAB'}
+                  </button>
+                  <button
+                    onClick={() => handlePageChange(Math.max(0, offset - limit))}
+                    disabled={currentPage === 1}
+                    className="px-3 py-1.5 text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    aria-label="Previous page"
+                  >
+                    {'\xAB'}
+                  </button>
+                  <span className="px-3 py-1.5 text-sm font-medium text-gray-900 dark:text-white">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    onClick={() => handlePageChange(offset + limit)}
+                    disabled={currentPage === totalPages}
+                    className="px-3 py-1.5 text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    aria-label="Next page"
+                  >
+                    {'\xBB'}
+                  </button>
+                  <button
+                    onClick={() => handlePageChange((totalPages - 1) * limit)}
+                    disabled={currentPage === totalPages}
+                    className="px-3 py-1.5 text-sm border border-gray-200 dark:border-[#1e2535] rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    aria-label="Last page"
+                  >
+                    {'\xBB\xBB'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </React.Fragment>
+        ) : (
+          emptyState
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export const MonitoringPage: React.FC = () => {
@@ -891,7 +1368,7 @@ export const MonitoringPage: React.FC = () => {
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     // WebSocket: refresh on violation or health events
-    const lastMessage = useWebSocketStore(s => s.lastMessage);
+    const lastMessage = useWebSocketStore((s: any) => s.lastMessage);
     useEffect(() => {
         if (!lastMessage) return;
         const data = lastMessage as any;
@@ -1072,7 +1549,7 @@ export const MonitoringPage: React.FC = () => {
 
                 {/* ── Tabs ────────────────────────────────────────────────── */}
                 <div className="flex gap-1 mb-6 bg-white dark:bg-[#0f1117] border border-gray-200 dark:border-[#1e2535] rounded-xl p-1 w-fit shadow-sm max-w-full overflow-x-auto">
-                    {(['operations', 'dashboard', 'violations', 'recovery', 'sla', 'incidents', 'chaos', 'slow_queries'] as Tab[]).map(tab => (
+                    {(['operations', 'frontend_errors', 'dashboard', 'violations', 'recovery', 'sla', 'incidents', 'chaos', 'slow_queries'] as Tab[]).map(tab => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
@@ -1335,6 +1812,11 @@ export const MonitoringPage: React.FC = () => {
                 {/* ══ Operations Tab ═════════════════════════════════════════ */}
                 {activeTab === 'operations' && (
                     <OperationsTab />
+                )}
+
+                {/* ══ Frontend Errors Tab ══════════════════════════════════════════════ */}
+                {activeTab === 'frontend_errors' && (
+                    <FrontendErrorsTab />
                 )}
 
                 {/* ══ SLA Tab ════════════════════════════════════════════════ */}

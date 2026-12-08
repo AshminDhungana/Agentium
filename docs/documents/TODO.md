@@ -1037,7 +1037,7 @@
   - [x] **22.3.2 — `GET /admin/slow-queries` Data Population Test**: Query `/api/v1/admin/slow-queries` after generating slow queries to confirm non-empty, populated analytics response.
 - **22.4 — [P2]** Verify frontend-caught errors actually reach `POST /frontend/errors` and surface in `MonitoringPage.tsx` (Phase 14.3 claim).
   - [x] **22.4.1 — `POST /monitoring/frontend/errors` Ingestion Pipeline Verification**: Verify frontend error reporting (`errorReporting.ts`) posts caught exceptions to `/api/v1/monitoring/frontend/errors` and backend persists them. **COMPLETED** — Created integration test suite (`backend/tests/integration/test_frontend_error_ingestion.py`) with 4 tests covering: happy path (full pipeline), minimal payload (schema defaults), special characters (Unicode/newlines/quotes), and multiple sequential errors (timestamp ordering). All tests pass. Commit `380d16c`.
-  - [ ] **22.4.2 — `MonitoringPage.tsx` Error Surface Verification**: Verify frontend monitoring UI (`MonitoringPage.tsx`) fetches and displays ingested frontend errors in real time.
+  - [x] **22.4.2 — `MonitoringPage.tsx` Error Surface Verification**: Verify frontend monitoring UI (`MonitoringPage.tsx`) fetches and displays ingested frontend errors in real time. **COMPLETED** — Implemented `FrontendErrorsTab` component in `MonitoringPage.tsx` (~450 lines) with real-time WebSocket updates, pagination, filtering (error name, URL, date range), and error detail modal. Added 2 frontend service unit tests (`monitoring.frontendErrors.test.ts`). All tests pass (437 frontend, 6 backend integration). Commit `441b12b`.
 
 ---
 
