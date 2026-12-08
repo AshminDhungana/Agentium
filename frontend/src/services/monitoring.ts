@@ -1,6 +1,30 @@
 import { api } from "./api";
 import { MonitoringDashboard, ViolationReport } from "../types";
 
+// ─── Frontend Errors Types ────────────────────────────────────────────────────
+
+export interface FrontendError {
+  id: string;
+  created_at: string;
+  message: string;
+  name: string;
+  stack: string;
+  component_stack: string;
+  url: string;
+}
+
+export interface FrontendErrorsResponse {
+  errors: FrontendError[];
+  total: number;
+  limit: number;
+  offset: number;
+  filters: {
+    days: number;
+    error_name: string | null;
+    url_contains: string | null;
+  };
+}
+
 // ─── Reasoning Trace Types ────────────────────────────────────────────────────
 
 export interface ReasoningTraceStep {
@@ -321,5 +345,32 @@ export const monitoringService = {
       params: { limit }
     });
     return response.data;
-  }
+  },
+
+  // ─── Phase 22.4.2: Frontend Error Surface Verification ──────────────────────
+
+  /**
+   * Fetch paginated frontend errors with optional filters.
+   * Maps to GET /api/v1/monitoring/frontend/errors
+   */
+  getFrontendErrors: async (params?: {
+    days?: number;
+    limit?: number;
+    offset?: number;
+    error_name?: string;
+    url_contains?: string;
+  }): Promise<FrontendErrorsResponse> => {
+    const searchParams = new URLSearchParams();
+    if (params?.days !== undefined) searchParams.append('days', String(params.days));
+    if (params?.limit !== undefined) searchParams.append('limit', String(params.limit));
+    if (params?.offset !== undefined) searchParams.append('offset', String(params.offset));
+    if (params?.error_name) searchParams.append('error_name', params.error_name);
+    if (params?.url_contains) searchParams.append('url_contains', params.url_contains);
+
+    const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
+    const response = await api.get<FrontendErrorsResponse>(
+      `/api/v1/monitoring/frontend/errors${query}`
+    );
+    return response.data;
+  },
 };
