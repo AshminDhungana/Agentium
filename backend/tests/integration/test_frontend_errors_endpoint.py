@@ -190,3 +190,41 @@ async def test_get_frontend_errors_pagination(async_client: AsyncClient, db_sess
     data3 = resp3.json()
     assert len(data3["errors"]) == 2
     assert data3["offset"] == 10
+
+
+async def test_websocket_broadcast_on_error_ingestion(async_client: AsyncClient, db_session: Session, auth_headers: dict):
+    """WebSocket frontend_error event fires on POST."""
+    from backend.api.routes.websocket import manager
+
+    # Mock the broadcast to capture calls
+    broadcast_calls = []
+    original_broadcast = manager.broadcast
+
+    async def mock_broadcast(payload):
+        broadcast_calls.append(payload)
+        # Don't actually broadcast to avoid interfering with other tests
+
+    manager.broadcast = mock_broadcast
+
+    try:
+        # Act: POST a new frontend error
+        payload = {
+            "message": "WebSocket test error",
+            "name": "TestError",
+            "stack": "TestError: WebSocket test\n    at test",
+            "component_stack": "in TestComponent",
+            "url": "https://app.example.com/test",
+        }
+        resp = await async_client.post("/api/v1/monitoring/frontend/errors", json=payload, headers=auth_headers)
+        assert resp.status_code == 200
+
+        # Assert: WebSocket broadcast was called with frontend_error event
+        assert len(broadcast_calls) == 1
+        event = broadcast_calls[0]
+        assert event["type"] == "frontend_error"
+        assert "error" in event
+        assert event["error"]["message"] == "WebSocket test error"
+        assert event["error"]["name"] == "TestError"
+        assert "timestamp" in event
+    finally:
+        manager.broadcast = original_broadcast

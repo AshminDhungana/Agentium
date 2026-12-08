@@ -1053,6 +1053,32 @@ async def report_frontend_error(
     )
     db.add(log_entry)
     db.commit()
+    db.refresh(log_entry)
+
+    # Broadcast to WebSocket clients for real-time UI updates
+    from backend.api.routes.websocket import manager
+    import asyncio
+    from datetime import datetime
+
+    ws_payload = {
+        "type": "frontend_error",
+        "error": {
+            "id": str(log_entry.id),
+            "created_at": log_entry.created_at.isoformat() if log_entry.created_at else None,
+            "message": error_data.message,
+            "name": error_data.name,
+            "stack": error_data.stack,
+            "component_stack": error_data.component_stack,
+            "url": error_data.url,
+        },
+        "timestamp": datetime.utcnow().isoformat()
+    }
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(manager.broadcast(ws_payload))
+    except RuntimeError:
+        pass  # No event loop running (e.g., in tests without async context)
+
     return {"status": "recorded"}
 
 
