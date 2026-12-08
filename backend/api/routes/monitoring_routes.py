@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from backend.core.exceptions import BadRequestError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError, TooLargeError, RateLimitError, InternalServerError, ServiceUnavailableError
 from sqlalchemy.orm import Session
-from sqlalchemy import func, text, select
+from sqlalchemy import func, text, select, cast, JSON
 
 from backend.models.database import get_db
 from backend.models.entities.agents import Agent
@@ -1080,13 +1080,13 @@ async def get_frontend_errors(
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     base_query = base_query.where(AuditLog.created_at >= cutoff)
 
-    # Filter by error name (from metadata_json JSON)
+    # Filter by error name (from metadata_json JSON - cast to JSON first)
     if error_name:
-        base_query = base_query.where(AuditLog.metadata_json.op('->>')('name') == error_name)
+        base_query = base_query.where(cast(AuditLog.metadata_json, JSON).op('->>')('name') == error_name)
 
-    # Filter by URL contains (from metadata_json JSON)
+    # Filter by URL contains (from metadata_json JSON - cast to JSON first)
     if url_contains:
-        base_query = base_query.where(AuditLog.metadata_json.op('->>')('url').ilike(f"%{url_contains}%"))
+        base_query = base_query.where(cast(AuditLog.metadata_json, JSON).op('->>')('url').ilike(f"%{url_contains}%"))
 
     # Order by created_at DESC
     base_query = base_query.order_by(AuditLog.created_at.desc())
