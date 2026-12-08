@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from backend.core.exceptions import BadRequestError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError, TooLargeError, RateLimitError, InternalServerError, ServiceUnavailableError
 from sqlalchemy.orm import Session
-from sqlalchemy import func, text
+from sqlalchemy import func, text, select
 
 from backend.models.database import get_db
 from backend.models.entities.agents import Agent
@@ -17,6 +17,7 @@ from backend.models.entities.monitoring import (
     ViolationReport,
     ViolationSeverity
 )
+from backend.models.entities.audit import AuditLog
 from backend.core.auth import get_current_active_user
 from backend.core.timing_middleware import get_timing_stats
 from backend.services.reasoning_trace_service import reasoning_trace_service
@@ -1053,3 +1054,74 @@ async def report_frontend_error(
     db.add(log_entry)
     db.commit()
     return {"status": "recorded"}
+
+
+@router.get(
+    "/frontend/errors",
+    summary="Get Frontend Errors",
+    description="Fetch paginated frontend errors with filters.",
+    responses=build_responses(None),
+)
+async def get_frontend_errors(
+    days: int = Query(default=7, ge=1, le=90, description="Look-back window in days"),
+    limit: int = Query(default=50, ge=1, le=200, description="Max errors to return"),
+    offset: int = Query(default=0, ge=0, description="Pagination offset"),
+    error_name: Optional[str] = Query(None, description="Filter by error name (e.g., 'TypeError')"),
+    url_contains: Optional[str] = Query(None, description="Filter by URL substring"),
+    current_user: dict = Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    """Fetch frontend errors from AuditLog with filters and pagination."""
+    # Base query: filter by action = 'frontend_error'
+    base_query = select(AuditLog).where(AuditLog.action == "frontend_error")
+
+    # Time window filter
+    from datetime import datetime, timedelta, timezone
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    base_query = base_query.where(AuditLog.created_at >= cutoff)
+
+    # Filter by error name (from metadata_json JSON)
+    if error_name:
+        base_query = base_query.where(AuditLog.metadata_json.op('->>')('name') == error_name)
+
+    # Filter by URL contains (from metadata_json JSON)
+    if url_contains:
+        base_query = base_query.where(AuditLog.metadata_json.op('->>')('url').ilike(f"%{url_contains}%"))
+
+    # Order by created_at DESC
+    base_query = base_query.order_by(AuditLog.created_at.desc())
+
+    # Get total count
+    count_query = select(func.count()).select_from(base_query.subquery())
+    total = db.execute(count_query).scalar()
+
+    # Apply pagination
+    paginated_query = base_query.limit(limit).offset(offset)
+    results = db.execute(paginated_query).scalars().all()
+
+    # Transform to response format
+    errors = []
+    for log in results:
+        import json
+        meta = json.loads(log.metadata_json) if log.metadata_json else {}
+        errors.append({
+            "id": str(log.id),
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+            "message": meta.get("message", ""),
+            "name": meta.get("name", ""),
+            "stack": meta.get("stack", ""),
+            "component_stack": meta.get("component_stack", ""),
+            "url": meta.get("url", ""),
+        })
+
+    return {
+        "errors": errors,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "filters": {
+            "days": days,
+            "error_name": error_name,
+            "url_contains": url_contains,
+        }
+    }
