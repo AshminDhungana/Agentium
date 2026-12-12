@@ -21,15 +21,15 @@ websockets>=12.0
 # script, silently degrading every test to the native-pipeline fallback path.
 fakeredis[lua]>=2.26
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 📖 DOCSTRING COVERAGE
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# ============================================================
+# DOCSTRING COVERAGE
+# ============================================================
 interrogate>=1.7.0
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 🔐 SECRET SCANNING (Phase 18.5)
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# ============================================================
+# SECRET SCANNING (Phase 18.5)
+# ============================================================
 detect-secrets>=1.5.0
 
-#  DEAD CODE DETECTION (Phase 18.5)
+# DEAD CODE DETECTION (Phase 18.5)
 vulture==2.14
