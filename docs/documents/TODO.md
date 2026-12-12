@@ -1044,7 +1044,7 @@
 ## 23. Dependency Updates
 
 - **23.1 — [P2]** Scan `backend/requirements*.txt` for EOL, deprecated, or known-vulnerable packages (e.g. via `pip-audit` or `safety`); update with pinned versions and re-run the full test suite.
-  - [ ] **23.1.1 — Backend Python Vulnerability Audit (`pip-audit` / `safety`)**: Run vulnerability scanners against `backend/requirements.txt` and `backend/requirements-dev.txt` to identify CVEs.
+  - [x] **23.1.1 — Backend Python Vulnerability Audit (`pip-audit` / `safety`)**: Run vulnerability scanners against `backend/requirements.txt` and `backend/requirements-dev.txt` to identify CVEs.
   - [ ] **23.1.2 — Package Version Pinning & Test Suite Green Run**: Update flagged dependencies to secure pinned versions and re-run `pytest backend/tests`.
 - **23.2 — [P2]** Scan `sdk/python/pyproject.toml` the same way; confirm build + `pytest` remain green after updates.
   - [ ] **23.2.1 — Python SDK Dependency Vulnerability Scan**: Audit `sdk/python/pyproject.toml` for deprecated or vulnerable dependencies.
