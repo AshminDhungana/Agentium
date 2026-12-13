@@ -39,6 +39,7 @@ def head_of_council(db_session: Session, sovereign_user: UserModel) -> HeadOfCou
         head = HeadOfCouncil(
             agentium_id="00001",
             agent_type="head_of_council",
+            name="Head of Council",
             is_active=True,
             status="active",
         )

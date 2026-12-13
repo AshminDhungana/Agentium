@@ -1,24 +1,12 @@
 [
   {
     "name": "pytest",
-    "version": "8.4.0",
-    "vulns": [
-      {
-        "id": "PYSEC-2026-1845",
-        "fix_versions": [
-          "9.0.3"
-        ],
-        "aliases": [
-          "CVE-2025-71176",
-          "GHSA-6w46-j5rx-g56g"
-        ],
-        "description": "pytest through 9.0.2 on UNIX relies on directories with the `/tmp/pytest-of-{user}` name pattern, which allows local users to cause a denial of service or possibly gain privileges."
-      }
-    ]
+    "version": "9.0.3",
+    "vulns": []
   },
   {
     "name": "pytest-asyncio",
-    "version": "0.25.0",
+    "version": "1.5.0",
     "vulns": []
   },
   {
@@ -208,7 +196,7 @@
   },
   {
     "name": "python-socketio",
-    "version": "5.19.0",
+    "version": "5.19.1",
     "vulns": []
   },
   {

@@ -49,7 +49,7 @@ requests==2.33.0
 urllib3==2.8.0
 google-auth==2.37.0
 google-auth-oauthlib==1.2.1
-msal==1.31.0
+msal==1.40.0
 matrix-nio==0.25.2
 aioimaplib==2.0.1
 
@@ -116,8 +116,13 @@ speechbrain==1.1.0
 # SECURITY
 # ============================================================
 # (pyproject.toml). Pin kept for deterministic builds. Version chosen to avoid known CVEs.
-cryptography>=43.0.0,<51.0.0
+# >=50.0.0 fixes: GHSA-537c-gmf6-5ccf (High, static OpenSSL), PYSEC-2026-3552 (Low, Bleichenbacher),
+# PYSEC-2026-3553 (Low, DoS), PYSEC-2026-3554 (Low, wildcard SAN escape)
+cryptography>=50.0.0,<51.0.0
 itsdangerous==2.2.0
+# starlette 0.52.1 has Low severity CVEs (PYSEC-2026-161, 249, 248, 2281, 2280)
+# Fixed in starlette >=1.3.1 but FastAPI 0.129.0 requires starlette<1.0.0
+# Will address when FastAPI upgrades to 1.x
 
 # ============================================================
 # UTILITIES
