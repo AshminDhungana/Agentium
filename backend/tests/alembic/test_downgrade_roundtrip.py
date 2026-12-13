@@ -1,10 +1,12 @@
-"""Test that Alembic migrations round-trip cleanly on a fresh test database."""
+"""Test that Alembic migrations round-trip cleanly on a fresh test database.
+
+Cross-platform version using SQLAlchemy instead of psql CLI.
+"""
 
 import os
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
 
 from sqlalchemy import create_engine, text
 
@@ -13,22 +15,8 @@ BACKEND_DIR = Path(__file__).parent.parent.parent.resolve()
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
 
 # Allow override via env var; default connects to the test postgres on the host
-DEFAULT_URL = "postgresql://agentium:agentium@host.docker.internal:5432/agentium_test"
+DEFAULT_URL = "postgresql://agentium:agentium@localhost:5432/agentium_test"
 DATABASE_URL = os.environ.get("DATABASE_URL", DEFAULT_URL)
-
-
-def _psql(sql: str, db_url: str = None) -> tuple[int, str]:
-    """Run a psql command via shell, return (returncode, output)."""
-    target = db_url or DATABASE_URL
-    cmd = [
-        "psql",
-        "--tuples-only", "--no-align", "--quiet",
-        target,
-        "-c",
-        sql,
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    return 0 if result.returncode == 0 else 1, result.stdout
 
 
 class AlembicRunner:
@@ -57,26 +45,33 @@ class AlembicRunner:
         return self._run("current")
 
 
-def get_tables_enum() -> tuple[set[str], set[str]]:
-    """Return (tables, enum_types) currently in the test database."""
-    retcode, tables_out = _psql(
-        "SELECT tablename FROM pg_tables WHERE schemaname = 'public';"
-    )
-    retcode2, enums_out = _psql(
-        "SELECT typname FROM pg_type WHERE typtype = 'e' AND typname NOT LIKE 'pg_%';"
-    )
-    tables = set(tables_out.strip().splitlines())
-    enums = set(enums_out.strip().splitlines())
+def _get_tables_and_enums(engine) -> tuple[set[str], set[str]]:
+    """Return (set of table names except alembic_version, set of enum names)."""
+    with engine.connect() as conn:
+        tables_result = conn.execute(
+            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        )
+        tables = {row[0] for row in tables_result}
+        tables.discard("alembic_version")
+
+        enums_result = conn.execute(
+            text(
+                "SELECT typname FROM pg_type "
+                "WHERE typtype = 'e' AND typname NOT LIKE 'pg_%'"
+            )
+        )
+        enums = {row[0] for row in enums_result}
     return tables, enums
 
 
 def drop_and_recreate_test_db():
-    """Connect to postgres template DB (stripping the db name from the URL)
-    and drop/recreate the target test database."""
+    """Connect to postgres maintenance DB and drop/recreate the target test database."""
+    from urllib.parse import urlparse, urlunparse
+
     parsed = urlparse(DATABASE_URL)
-    # Build a URL that points at the 'postgres' maintenance DB instead
+    # Build a URL that points at the 'postgres' maintenance DB
     admin_url = urlunparse(
-        parsed._replace(path="/postgres" if not parsed.path else "/postgres")
+        parsed._replace(path="/postgres")
     )
     # Get the DB name from the original URL
     db_name = Path(parsed.path).name or "agentium_test"
@@ -109,7 +104,10 @@ def test_upgrade_head_creates_tables():
     drop_and_recreate_test_db()
     runner.upgrade("head")
 
-    tables, _ = get_tables_enum()
+    engine = create_engine(DATABASE_URL)
+    tables, _ = _get_tables_and_enums(engine)
+    engine.dispose()
+
     assert len(tables) > 0, "No tables created after upgrading to head"
     print(f"Tables after upgrade head: {len(tables)} tables")
 
@@ -124,10 +122,9 @@ def test_full_downgrade_base_removes_all():
     runner.downgrade("base")
     print("Downgraded to base successfully")
 
-    tables, enums = get_tables_enum()
-    tables.discard("alembic_version")  # managed by alembic
-    tables.discard("")  # possible empty string from psql output
-    enums.discard("")
+    engine = create_engine(DATABASE_URL)
+    tables, enums = _get_tables_and_enums(engine)
+    engine.dispose()
 
     assert len(tables) == 0, f"Tables left after downgrade to base: {tables}"
     print(f"No leftover tables (OK)")
@@ -148,7 +145,10 @@ def test_roundtrip():
     runner.upgrade("head")
     print("  Re-upgraded to head")
 
-    tables, _ = get_tables_enum()
+    engine = create_engine(DATABASE_URL)
+    tables, _ = _get_tables_and_enums(engine)
+    engine.dispose()
+
     assert len(tables) > 0, "Expected tables after re-upgrade"
     print(f"Tables after full round-trip: {len(tables)} tables (OK)")
 
@@ -163,7 +163,7 @@ if __name__ == "__main__":
     targets = sys.argv[1:] or list(tests.keys())
     all_pass = True
     for name in targets:
-        if name in targets:
+        if name in tests:
             print(f"\n=== {name} ===")
             try:
                 tests[name]()

@@ -287,7 +287,10 @@ def seeded_once(db_engine):
     init_service = InitializationService(db=session)
     if not init_service.is_system_initialized():
         init_service._has_any_active_api_key = lambda: True
-        asyncio.get_event_loop().run_until_complete(
+        # Use asyncio.run() instead of get_event_loop() to avoid
+        # "RuntimeError: There is no current event loop in thread 'MainThread'"
+        # in Python 3.11+
+        asyncio.run(
             init_service.run_genesis_protocol(force=True, country_name="TestNation")
         )
         session.commit()
