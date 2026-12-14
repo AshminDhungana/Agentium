@@ -1045,9 +1045,9 @@
 
 - **23.1 — [P2]** Scan `backend/requirements*.txt` for EOL, deprecated, or known-vulnerable packages (e.g. via `pip-audit` or `safety`); update with pinned versions and re-run the full test suite.
   - [x] **23.1.1 — Backend Python Vulnerability Audit (`pip-audit` / `safety`)**: Run vulnerability scanners against `backend/requirements.txt` and `backend/requirements-dev.txt` to identify CVEs.
-  - [ ] **23.1.2 — Package Version Pinning & Test Suite Green Run**: Update flagged dependencies to secure pinned versions and re-run `pytest backend/tests`.
+  - [x] **23.1.2 — Package Version Pinning & Test Suite Green Run**: Update flagged dependencies to secure pinned versions and re-run `pytest backend/tests`.
 - **23.2 — [P2]** Scan `sdk/python/pyproject.toml` the same way; confirm build + `pytest` remain green after updates.
-  - [ ] **23.2.1 — Python SDK Dependency Vulnerability Scan**: Audit `sdk/python/pyproject.toml` for deprecated or vulnerable dependencies.
+  - [x] **23.2.1 — Python SDK Dependency Vulnerability Scan**: Audit `sdk/python/pyproject.toml` for deprecated or vulnerable dependencies. **COMPLETED** — Audited `sdk/python/pyproject.toml` in an isolated venv with `pip-audit` (0 CVEs in resolved latest packages) and `python -m build` / `pytest -W default`. Updated vulnerable/permissive lower bounds (`setuptools>=78.1.1`, `wheel>=0.45.1`, `httpx>=0.28.0`, `pydantic>=2.10.0`, `pytest>=9.0.3`, `pytest-asyncio>=0.24.0`, `respx>=0.22.0`), migrated deprecated `project.license` table & license classifier to SPDX `"AGPL-3.0-only"`, added `Python :: 3.13` classifier, and set `asyncio_default_fixture_loop_scope = "function"`. Verified clean `pip-audit`, `python -m build` (sdist + wheel), and `18 passed` in `pytest`. Report at `docs/audits/2026-12-14-python-sdk-dependency-audit.md`.
   - [ ] **23.2.2 — Python SDK Build & Pytest Suite Verification**: Update SDK dependencies, rebuild package, and confirm green `pytest` execution under `sdk/python`.
 - **23.3 — [P2]** Scan `frontend/package.json` + lockfile for deprecated/abandoned dependencies (e.g. unmaintained animation/utility libs); update and re-run `npm run build` + the a11y CI gate.
   - [ ] **23.3.1 — Frontend NPM Dependency Vulnerability & Maintenance Audit**: Run `npm audit` and check `frontend/package.json` for unmaintained packages.
