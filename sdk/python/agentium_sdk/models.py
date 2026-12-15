@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ═══════════════════════════════════════════════════════════
@@ -34,8 +34,7 @@ class Agent(BaseModel):
     last_active: Optional[datetime] = None
     extra: Dict[str, Any] = Field(default_factory=dict)
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -57,8 +56,7 @@ class Task(BaseModel):
     created_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -85,8 +83,7 @@ class Constitution(BaseModel):
     effective_date: Optional[datetime] = None
     changelog: Optional[List[Dict[str, Any]]] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -109,8 +106,7 @@ class Vote(BaseModel):
     created_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -127,8 +123,7 @@ class WebhookSubscription(BaseModel):
     description: Optional[str] = None
     created_at: Optional[datetime] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class WebhookDelivery(BaseModel):
@@ -142,8 +137,7 @@ class WebhookDelivery(BaseModel):
     delivered_at: Optional[datetime] = None
     error: Optional[str] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -158,8 +152,7 @@ class ChatMessage(BaseModel):
     agent_id: Optional[str] = None
     created_at: Optional[datetime] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class ChatResponse(BaseModel):
@@ -169,8 +162,7 @@ class ChatResponse(BaseModel):
     task_id: Optional[str] = None
     response: Optional[str] = None
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 # ═══════════════════════════════════════════════════════════
