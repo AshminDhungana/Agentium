@@ -3,7 +3,7 @@ services:
   # PostgreSQL Database
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   postgres:
-    image: postgres:15-alpine
+    image: postgres:15-alpine@sha256:2e7e6344f4d7374d441fadcf75f78025c797f3cc96938d7af60b733f10b43fe4
     container_name: agentium-postgres
     environment:
       POSTGRES_DB: agentium
@@ -40,7 +40,7 @@ services:
   # ChromaDB Vector Store
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   chromadb:
-    image: chromadb/chroma:1.5.1
+    image: chromadb/chroma:1.5.1@sha256:7605e7b398f96dba833ed1b6272f815b9d33414dde45c68bd246e84447db8591
     container_name: agentium-chroma
     volumes:
       - chroma_data:/data
@@ -67,7 +67,7 @@ services:
   # Redis (Celery Task Queue)
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   redis:
-    image: redis:7.2.1-alpine
+    image: redis:7.2.1-alpine@sha256:a4c910678a1b358a88446b2fe1c5bb0417a5c9cfac4eba959f1e42d22f2e0af1
     container_name: agentium-redis
     ports:
       - "6379:6379"
@@ -97,7 +97,7 @@ services:
   # the backend refuses MinIO and stores files locally instead.
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:3614fc2e165a6ac257b6481a0ce244522e3caeff331dae97ce80620cf1720486
     container_name: agentium-minio
     command: server /data --console-address ":9001"
     environment:
@@ -176,7 +176,7 @@ services:
     #   The bridge runs on the next Windows login (or the user can double-click
     #   %USERPROFILE%\.agentium\bootstrap-voice.cmd to start it right away).
     # ─────────────────────────────────────────────────────────────────────────
-    image: ubuntu:22.04
+    image: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     container_name: agentium-voice-autoinstall
     network_mode: host
     volumes:

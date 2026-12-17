@@ -3,8 +3,8 @@
 # ═════════════════════════════════════════════════════════════════
 
 # Global ARGs (must come before first FROM to be usable in FROM lines)
-ARG NODE_BASE=node:20-alpine
-ARG NGINX_BASE=nginx:alpine
+ARG NODE_BASE=node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+ARG NGINX_BASE=nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 # ── Build stage ──
 FROM ${NODE_BASE} AS builder

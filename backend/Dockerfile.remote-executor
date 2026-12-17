@@ -1,7 +1,7 @@
 # Dockerfile for Remote Executor service
 # Minimal, hardened container for code execution
 
-ARG PYTHON_DIGEST=sha256:f5cf0344c9886ff24d34797578d5d7dd6e8911ae0fe5962bb55d0f89603ec361
+ARG PYTHON_DIGEST=sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
 FROM python:3.11-slim-bookworm@${PYTHON_DIGEST}
 
 # Security: Create non-root user

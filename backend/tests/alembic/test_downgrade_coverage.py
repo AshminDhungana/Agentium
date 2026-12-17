@@ -18,7 +18,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 ALEMBIC_INI = Path(__file__).parent.parent.parent / "alembic.ini"
-DATABASE_URL = "postgresql://agentium:agentium@localhost:5432/agentium_test"
+DATABASE_URL = "postgresql://agentium:agentium@127.0.0.1:5432/agentium_test"
 
 
 class AlembicRunner:

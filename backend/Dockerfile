@@ -2,7 +2,7 @@
 # Agentium Backend Dockerfile
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-ARG PYTHON_DIGEST=sha256:f5cf0344c9886ff24d34797578d5d7dd6e8911ae0fe5962bb55d0f89603ec361
+ARG PYTHON_DIGEST=sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
 # Global ARG so it is in scope for the `FROM whisper-cpp-${WHISPER_BACKEND}` stage
 # selector below. ARGs declared between stages are NOT visible to FROM instructions.
 ARG WHISPER_BACKEND=cpu
