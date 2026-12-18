@@ -203,7 +203,14 @@ export type ProviderType =
     | 'deepseek'
     | 'azure_openai'
     | 'local'
-    | 'custom';
+    | 'custom'
+    // Video Generation Providers
+    | 'luma'
+    | 'runway'
+    | 'replicate'
+    | 'kling'
+    | 'minimax'
+    | 'comfyui_local';
 
 export interface ProviderInfo {
     id: ProviderType;

@@ -1864,6 +1864,22 @@ PROVIDERS = {
     ProviderType.CUSTOM:          OpenAICompatibleProvider,
     ProviderType.OPENAI_COMPATIBLE: OpenAICompatibleProvider,
     ProviderType.LOCAL:           LocalProvider,
+
+    # Video Generation Providers
+    ProviderType.LUMA:            OpenAICompatibleProvider,
+    ProviderType.RUNWAY:          OpenAICompatibleProvider,
+    ProviderType.REPLICATE:       OpenAICompatibleProvider,
+    ProviderType.KLING:           OpenAICompatibleProvider,
+    ProviderType.MINIMAX:         OpenAICompatibleProvider,
+    ProviderType.COMFYUI_LOCAL:   OpenAICompatibleProvider,
+
+    # Audio Generation Providers - added in Task 2
+    # ProviderType.ELEVENLABS:     OpenAICompatibleProvider,
+    # ProviderType.OPENAI_TTS:     OpenAICompatibleProvider,
+    # ProviderType.KOKORO:         LocalProvider,  # Uses local inference
+    # ProviderType.EDGE_TTS:       OpenAICompatibleProvider,
+    # ProviderType.MUSICGEN:       OpenAICompatibleProvider,
+    # ProviderType.SUNO:           OpenAICompatibleProvider,
 }
 
 def build_tool_executor(

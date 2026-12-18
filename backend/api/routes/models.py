@@ -437,6 +437,68 @@ async def list_providers():
             description="Run models locally with Ollama or LM Studio",
             popular_models=["llama3.3", "qwen2.5", "gemma2", "mistral"]
         ),
+
+        # Video Generation Providers
+        ProviderInfo(
+            id=ProviderType.LUMA.value,
+            name="luma",
+            display_name="Luma AI",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.lumalabs.ai/dream-machine/v1",
+            description="Dream Machine - high-quality video generation from text/images",
+            popular_models=["ray-2", "ray-1.6", "ray-1.5"]
+        ),
+        ProviderInfo(
+            id=ProviderType.RUNWAY.value,
+            name="runway",
+            display_name="Runway",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.runwayml.com/v1",
+            description="Gen-3 Alpha, Gen-2 - professional video generation",
+            popular_models=["gen-3-alpha", "gen-3-alpha-turbo", "gen-2"]
+        ),
+        ProviderInfo(
+            id=ProviderType.REPLICATE.value,
+            name="replicate",
+            display_name="Replicate",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.replicate.com/v1",
+            description="Run open-source video models (Luma, Kling, MiniMax, etc.)",
+            popular_models=["luma/ray-2", "kwaivgi/kling-v1.6", "minimax/video-01"]
+        ),
+        ProviderInfo(
+            id=ProviderType.KLING.value,
+            name="kling",
+            display_name="Kling AI",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.klingai.com/v1",
+            description="Kling v1.6 - high-quality video generation from Kuaishou",
+            popular_models=["kling-v1.6", "kling-v1.5", "kling-v1.0"]
+        ),
+        ProviderInfo(
+            id=ProviderType.MINIMAX.value,
+            name="minimax",
+            display_name="MiniMax",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.minimax.chat/v1",
+            description="MiniMax Video-01 - Chinese video generation model",
+            popular_models=["video-01", "video-01-live"]
+        ),
+        ProviderInfo(
+            id=ProviderType.COMFYUI_LOCAL.value,
+            name="comfyui_local",
+            display_name="ComfyUI (Local)",
+            requires_api_key=False,
+            requires_base_url=True,
+            default_base_url="http://localhost:8188",
+            description="Local ComfyUI instance for custom video workflows",
+            popular_models=["wan2.1", "ltx-video", "hunyuan-video", "custom"]
+        ),
     ]
     return providers
 

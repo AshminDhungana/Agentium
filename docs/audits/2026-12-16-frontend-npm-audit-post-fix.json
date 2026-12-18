@@ -1,0 +1,702 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@storybook/addon-mcp": {
+      "name": "@storybook/addon-mcp",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "@storybook/mcp",
+        "valibot"
+      ],
+      "effects": [],
+      "range": "0.1.4-next.0 - 0.7.0",
+      "nodes": [
+        "node_modules/@storybook/addon-mcp"
+      ],
+      "fixAvailable": {
+        "name": "@storybook/addon-mcp",
+        "version": "11.0.6",
+        "isSemVerMajor": true
+      }
+    },
+    "@storybook/addon-vitest": {
+      "name": "@storybook/addon-vitest",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        {
+          "source": 1242747,
+          "name": "@storybook/addon-vitest",
+          "dependency": "@storybook/addon-vitest",
+          "title": "Storybook: Missing origin validation in Storybook preview allows code injection from malicious websites",
+          "url": "https://github.com/advisories/GHSA-f2ph-cmg5-wxc8",
+          "severity": "critical",
+          "cwe": [
+            "CWE-22",
+            "CWE-94",
+            "CWE-96",
+            "CWE-346",
+            "CWE-441",
+            "CWE-749",
+            "CWE-862",
+            "CWE-1021"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=10.0.0 <10.6.2"
+        },
+        {
+          "source": 1242868,
+          "name": "@storybook/addon-vitest",
+          "dependency": "@storybook/addon-vitest",
+          "title": "Storybook dev server vulnerable to code injection from the local network",
+          "url": "https://github.com/advisories/GHSA-px85-f4q5-jh77",
+          "severity": "high",
+          "cwe": [
+            "CWE-22",
+            "CWE-94",
+            "CWE-306",
+            "CWE-1188"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=10.0.0 <10.6.2"
+        }
+      ],
+      "effects": [],
+      "range": "10.0.0 - 10.6.1",
+      "nodes": [
+        "node_modules/@storybook/addon-vitest"
+      ],
+      "fixAvailable": true
+    },
+    "@storybook/mcp": {
+      "name": "@storybook/mcp",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "valibot"
+      ],
+      "effects": [
+        "@storybook/addon-mcp"
+      ],
+      "range": "0.0.7-next.0 - 0.8.0",
+      "nodes": [
+        "node_modules/@storybook/mcp"
+      ],
+      "fixAvailable": {
+        "name": "@storybook/addon-mcp",
+        "version": "11.0.6",
+        "isSemVerMajor": true
+      }
+    },
+    "@vitest/browser": {
+      "name": "@vitest/browser",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        "@vitest/mocker",
+        {
+          "source": 1139523,
+          "name": "@vitest/browser",
+          "dependency": "@vitest/browser",
+          "title": "@vitest/browser: Browser Mode provider commands bypass the file-access permission gate",
+          "url": "https://github.com/advisories/GHSA-p63j-vcc4-9vmv",
+          "severity": "critical",
+          "cwe": [
+            "CWE-22",
+            "CWE-552",
+            "CWE-862"
+          ],
+          "cvss": {
+            "score": 9.4,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:L"
+          },
+          "range": ">=4.0.0 <4.1.10"
+        },
+        "vitest"
+      ],
+      "effects": [
+        "@vitest/browser-playwright",
+        "@vitest/coverage-v8"
+      ],
+      "range": "2.1.0-beta.1 - 4.1.10",
+      "nodes": [
+        "node_modules/@vitest/browser"
+      ],
+      "fixAvailable": true
+    },
+    "@vitest/browser-playwright": {
+      "name": "@vitest/browser-playwright",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        "@vitest/browser",
+        "@vitest/mocker",
+        "vitest"
+      ],
+      "effects": [
+        "vitest"
+      ],
+      "range": "<=4.1.10",
+      "nodes": [
+        "node_modules/@vitest/browser-playwright"
+      ],
+      "fixAvailable": true
+    },
+    "@vitest/coverage-v8": {
+      "name": "@vitest/coverage-v8",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        "@vitest/browser",
+        "vitest"
+      ],
+      "effects": [
+        "vitest"
+      ],
+      "range": "2.1.0-beta.1 - 4.1.10",
+      "nodes": [
+        "node_modules/@vitest/coverage-v8"
+      ],
+      "fixAvailable": true
+    },
+    "@vitest/mocker": {
+      "name": "@vitest/mocker",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1193684,
+          "name": "@vitest/mocker",
+          "dependency": "@vitest/mocker",
+          "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+          "url": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-22"
+          ],
+          "cvss": {
+            "score": 5.9,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+          },
+          "range": ">=2.1.0 <4.1.11"
+        },
+        {
+          "source": 1242767,
+          "name": "@vitest/mocker",
+          "dependency": "@vitest/mocker",
+          "title": "Vitest: Code injection via unauthenticated manual mock registration",
+          "url": "https://github.com/advisories/GHSA-qxg6-89mg-rqv8",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-94",
+            "CWE-116",
+            "CWE-306"
+          ],
+          "cvss": {
+            "score": 4.7,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N"
+          },
+          "range": ">=2.1.0-beta.7 <4.1.12"
+        }
+      ],
+      "effects": [
+        "@vitest/browser",
+        "@vitest/browser-playwright",
+        "vitest"
+      ],
+      "range": "<=4.1.11",
+      "nodes": [
+        "node_modules/@vitest/mocker"
+      ],
+      "fixAvailable": true
+    },
+    "dompurify": {
+      "name": "dompurify",
+      "severity": "high",
+      "isDirect": true,
+      "via": [
+        {
+          "source": 1251466,
+          "name": "dompurify",
+          "dependency": "dompurify",
+          "title": "DOMPurify: SAFE_FOR_TEMPLATES bypass: template expressions reassemble when sanitized output is reparsed (nested <form> and orphaned end tags)",
+          "url": "https://github.com/advisories/GHSA-qm7q-q8h9-jg8q",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-79",
+            "CWE-1336"
+          ],
+          "cvss": {
+            "score": 6.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+          },
+          "range": "<3.4.18"
+        },
+        {
+          "source": 1251537,
+          "name": "dompurify",
+          "dependency": "dompurify",
+          "title": "DOMPurify SAFE_FOR_TEMPLATES bypass: nested <form> makes a template expression reassemble when sanitized output is reparsed",
+          "url": "https://github.com/advisories/GHSA-hrxw-jjj6-2g2j",
+          "severity": "high",
+          "cwe": [
+            "CWE-79",
+            "CWE-1336"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<3.5.0"
+        }
+      ],
+      "effects": [
+        "monaco-editor"
+      ],
+      "range": "<=3.4.18",
+      "nodes": [
+        "node_modules/dompurify"
+      ],
+      "fixAvailable": true
+    },
+    "eslint-plugin-react-compiler": {
+      "name": "eslint-plugin-react-compiler",
+      "severity": "high",
+      "isDirect": true,
+      "via": [
+        "zod",
+        "zod-validation-error"
+      ],
+      "effects": [],
+      "range": "<=0.0.0-experimental-fcabbc1-20241106 || >=19.0.0-beta-0dec889-20241115",
+      "nodes": [
+        "node_modules/eslint-plugin-react-compiler"
+      ],
+      "fixAvailable": {
+        "name": "eslint-plugin-react-compiler",
+        "version": "0.0.0",
+        "isSemVerMajor": true
+      }
+    },
+    "glob": {
+      "name": "glob",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1250818,
+          "name": "glob",
+          "dependency": "glob",
+          "title": "Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern`",
+          "url": "https://github.com/advisories/GHSA-qxr8-q827-836c",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-400",
+            "CWE-405",
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=13.0.5 <=14.0.5"
+        },
+        {
+          "source": 1251594,
+          "name": "glob",
+          "dependency": "glob",
+          "title": "Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces",
+          "url": "https://github.com/advisories/GHSA-c6wh-w8c3-cv3g",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-20",
+            "CWE-693"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<=14.0.5"
+        },
+        "minimatch"
+      ],
+      "effects": [],
+      "range": "<=14.0.5",
+      "nodes": [
+        "node_modules/glob"
+      ],
+      "fixAvailable": true
+    },
+    "minimatch": {
+      "name": "minimatch",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1244623,
+          "name": "minimatch",
+          "dependency": "minimatch",
+          "title": "minimatch has potential denial of service via globparts amplification",
+          "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-405"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=7.0.0 <11.0.1"
+        },
+        {
+          "source": 1251034,
+          "name": "minimatch",
+          "dependency": "minimatch",
+          "title": "minimatch: minimatch.escape() output matches more or less than the literal input",
+          "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-116"
+          ],
+          "cvss": {
+            "score": 5.4,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N"
+          },
+          "range": ">=7.4.0 <=11.0.7"
+        }
+      ],
+      "effects": [
+        "glob"
+      ],
+      "range": "7.0.0 - 11.0.7",
+      "nodes": [
+        "node_modules/minimatch"
+      ],
+      "fixAvailable": true
+    },
+    "monaco-editor": {
+      "name": "monaco-editor",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "dompurify"
+      ],
+      "effects": [],
+      "range": ">=0.54.0-dev-20250909",
+      "nodes": [
+        "node_modules/monaco-editor"
+      ],
+      "fixAvailable": true
+    },
+    "react-router": {
+      "name": "react-router",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1124268,
+          "name": "react-router",
+          "dependency": "react-router",
+          "title": "React Router: Open redirect via backslash in <Link> and useNavigate (CVE-2025-68470 bypass)",
+          "url": "https://github.com/advisories/GHSA-wrjc-x8rr-h8h6",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-601"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=6.0.0 <7.18.0"
+        },
+        {
+          "source": 1124272,
+          "name": "react-router",
+          "dependency": "react-router",
+          "title": "React Router: Arbitrary Constructor Injection via deserializeErrors() in React Router SSR Hydration",
+          "url": "https://github.com/advisories/GHSA-337j-9hxr-rhxg",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-470"
+          ],
+          "cvss": {
+            "score": 6.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+          },
+          "range": ">=6.4.0 <7.18.0"
+        },
+        {
+          "source": 1251023,
+          "name": "react-router",
+          "dependency": "react-router",
+          "title": "React Router: Open redirect via tab character in redirect() paths — bypass of the CVE-2026-53669 / CVE-2026-40181 normalization",
+          "url": "https://github.com/advisories/GHSA-7m2v-44vx-v55w",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-601"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=6.4.0 <7.18.3"
+        },
+        {
+          "source": 1251043,
+          "name": "react-router",
+          "dependency": "react-router",
+          "title": "React Router: Polynomial-time ReDoS in matchPath and matchRoutes trailing-slash handling",
+          "url": "https://github.com/advisories/GHSA-x8j4-g9rr-8j87",
+          "severity": "high",
+          "cwe": [
+            "CWE-400",
+            "CWE-1333"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=6.0.0 <7.18.3"
+        }
+      ],
+      "effects": [
+        "react-router-dom"
+      ],
+      "range": "6.0.0 - 7.18.2",
+      "nodes": [
+        "node_modules/react-router"
+      ],
+      "fixAvailable": {
+        "name": "react-router-dom",
+        "version": "7.18.7",
+        "isSemVerMajor": true
+      }
+    },
+    "react-router-dom": {
+      "name": "react-router-dom",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "react-router"
+      ],
+      "effects": [],
+      "range": "6.0.0-alpha.0 - 7.17.0",
+      "nodes": [
+        "node_modules/react-router-dom"
+      ],
+      "fixAvailable": {
+        "name": "react-router-dom",
+        "version": "7.18.7",
+        "isSemVerMajor": true
+      }
+    },
+    "storybook": {
+      "name": "storybook",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        {
+          "source": 1242753,
+          "name": "storybook",
+          "dependency": "storybook",
+          "title": "Storybook: Missing origin validation in Storybook preview allows code injection from malicious websites",
+          "url": "https://github.com/advisories/GHSA-f2ph-cmg5-wxc8",
+          "severity": "critical",
+          "cwe": [
+            "CWE-22",
+            "CWE-94",
+            "CWE-96",
+            "CWE-346",
+            "CWE-441",
+            "CWE-749",
+            "CWE-862",
+            "CWE-1021"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=10.0.0 <10.6.2"
+        },
+        {
+          "source": 1242874,
+          "name": "storybook",
+          "dependency": "storybook",
+          "title": "Storybook dev server vulnerable to code injection from the local network",
+          "url": "https://github.com/advisories/GHSA-px85-f4q5-jh77",
+          "severity": "high",
+          "cwe": [
+            "CWE-22",
+            "CWE-94",
+            "CWE-306",
+            "CWE-1188"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=10.0.0 <10.6.2"
+        }
+      ],
+      "effects": [],
+      "range": "10.0.0 - 10.6.1",
+      "nodes": [
+        "node_modules/storybook"
+      ],
+      "fixAvailable": true
+    },
+    "valibot": {
+      "name": "valibot",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1124298,
+          "name": "valibot",
+          "dependency": "valibot",
+          "title": "Valibot: record() issue paths can make flatten() throw for inherited Object property names",
+          "url": "https://github.com/advisories/GHSA-5qjj-4xww-7phc",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-755"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<=1.4.1"
+        }
+      ],
+      "effects": [
+        "@storybook/addon-mcp",
+        "@storybook/mcp"
+      ],
+      "range": "<=1.4.1",
+      "nodes": [
+        "node_modules/valibot"
+      ],
+      "fixAvailable": {
+        "name": "@storybook/addon-mcp",
+        "version": "11.0.6",
+        "isSemVerMajor": true
+      }
+    },
+    "vitest": {
+      "name": "vitest",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        "@vitest/browser-playwright",
+        "@vitest/coverage-v8",
+        "@vitest/mocker",
+        {
+          "source": 1193683,
+          "name": "vitest",
+          "dependency": "vitest",
+          "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+          "url": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-22"
+          ],
+          "cvss": {
+            "score": 5.9,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+          },
+          "range": ">=2.1.0 <4.1.11"
+        }
+      ],
+      "effects": [
+        "@vitest/browser",
+        "@vitest/browser-playwright",
+        "@vitest/coverage-v8"
+      ],
+      "range": "2.1.0-beta.1 - 4.1.10",
+      "nodes": [
+        "node_modules/vitest"
+      ],
+      "fixAvailable": true
+    },
+    "zod": {
+      "name": "zod",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "effects": [
+        "eslint-plugin-react-compiler",
+        "zod-validation-error"
+      ],
+      "range": "<4.6.6",
+      "nodes": [
+        "node_modules/zod"
+      ],
+      "fixAvailable": {
+        "name": "eslint-plugin-react-compiler",
+        "version": "0.0.0",
+        "isSemVerMajor": true
+      }
+    },
+    "zod-validation-error": {
+      "name": "zod-validation-error",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "zod"
+      ],
+      "effects": [
+        "eslint-plugin-react-compiler"
+      ],
+      "range": "<=4.0.0-beta.2",
+      "nodes": [
+        "node_modules/zod-validation-error"
+      ],
+      "fixAvailable": {
+        "name": "eslint-plugin-react-compiler",
+        "version": "0.0.0",
+        "isSemVerMajor": true
+      }
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 8,
+      "high": 5,
+      "critical": 6,
+      "total": 19
+    },
+    "dependencies": {
+      "prod": 206,
+      "dev": 579,
+      "optional": 102,
+      "peer": 11,
+      "peerOptional": 0,
+      "total": 789
+    }
+  }
+}

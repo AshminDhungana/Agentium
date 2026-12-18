@@ -28,6 +28,17 @@ import {
     DatabaseZap,
     Layers3,
     Network,
+    Video,
+    Mic,
+    Mic2,
+    Music,
+    Music2,
+    Eye,
+    Clapperboard,
+    MessageSquare,
+    Plus,
+    Cpu as CpuIcon,
+    Layers3 as Layers3Icon,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -160,6 +171,62 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
         cardIcon: <Settings className="w-5 h-5" />,
         formGradient: 'from-yellow-400 to-orange-500',
     },
+
+    // Video Generation Providers
+    luma: {
+        label: 'Luma AI',
+        color: 'text-cyan-700 dark:text-cyan-400',
+        bg: 'bg-cyan-100 dark:bg-cyan-500/10',
+        border: 'dark:border-cyan-500/15',
+        gradient: 'from-cyan-500 to-blue-600',
+        cardIcon: <Sparkles className="w-5 h-5" />,
+        formGradient: 'from-cyan-400 to-blue-600',
+    },
+    runway: {
+        label: 'Runway',
+        color: 'text-purple-700 dark:text-purple-400',
+        bg: 'bg-purple-100 dark:bg-purple-500/10',
+        border: 'dark:border-purple-500/15',
+        gradient: 'from-purple-500 to-violet-600',
+        cardIcon: <Video className="w-5 h-5" />,
+        formGradient: 'from-purple-400 to-violet-600',
+    },
+    replicate: {
+        label: 'Replicate',
+        color: 'text-orange-700 dark:text-orange-400',
+        bg: 'bg-orange-100 dark:bg-orange-500/10',
+        border: 'dark:border-orange-500/15',
+        gradient: 'from-orange-500 to-red-600',
+        cardIcon: <Layers3Icon className="w-5 h-5" />,
+        formGradient: 'from-orange-400 to-red-600',
+    },
+    kling: {
+        label: 'Kling AI',
+        color: 'text-red-700 dark:text-red-400',
+        bg: 'bg-red-100 dark:bg-red-500/10',
+        border: 'dark:border-red-500/15',
+        gradient: 'from-red-500 to-rose-600',
+        cardIcon: <Zap className="w-5 h-5" />,
+        formGradient: 'from-red-400 to-rose-600',
+    },
+    minimax: {
+        label: 'MiniMax',
+        color: 'text-pink-700 dark:text-pink-400',
+        bg: 'bg-pink-100 dark:bg-pink-500/10',
+        border: 'dark:border-pink-500/15',
+        gradient: 'from-pink-500 to-rose-600',
+        cardIcon: <BrainCircuit className="w-5 h-5" />,
+        formGradient: 'from-pink-400 to-rose-600',
+    },
+    comfyui_local: {
+        label: 'ComfyUI (Local)',
+        color: 'text-green-700 dark:text-green-400',
+        bg: 'bg-green-100 dark:bg-green-500/10',
+        border: 'dark:border-green-500/15',
+        gradient: 'from-green-500 to-emerald-600',
+        cardIcon: <CpuIcon className="w-5 h-5" />,
+        formGradient: 'from-green-400 to-emerald-600',
+    },
 };
 
 /** Fallback metadata for any provider not in the table above. */
@@ -202,6 +269,14 @@ export function getProviderMeta(provider: string): ProviderMeta {
     if (id.includes('local') || id.includes('ollama')) return PROVIDER_META.local;
     if (id.includes('custom') || id.includes('universal')) return PROVIDER_META.custom;
 
+    // Video providers
+    if (id.includes('luma')) return PROVIDER_META.luma;
+    if (id.includes('runway')) return PROVIDER_META.runway;
+    if (id.includes('replicate')) return PROVIDER_META.replicate;
+    if (id.includes('kling')) return PROVIDER_META.kling;
+    if (id.includes('minimax')) return PROVIDER_META.minimax;
+    if (id.includes('comfyui') || id.includes('local')) return PROVIDER_META.comfyui_local;
+
     if (import.meta.env.DEV) {
         console.warn(`[providerMeta] No match for provider: "${provider}" (normalised: "${id}")`);
     }
@@ -239,6 +314,14 @@ export const ProviderFormIcon: React.FC<{
     if (id.includes('azure')) return <Brain className={className} />;
     if (id.includes('local') || id.includes('ollama')) return <Server className={className} />;
     if (id.includes('custom') || id.includes('universal')) return <Globe className={className} />;
+
+    // Video providers
+    if (id.includes('luma')) return <Sparkles className={className} />;
+    if (id.includes('runway')) return <Video className={className} />;
+    if (id.includes('replicate')) return <Layers3Icon className={className} />;
+    if (id.includes('kling')) return <Zap className={className} />;
+    if (id.includes('minimax')) return <BrainCircuit className={className} />;
+    if (id.includes('comfyui') || id.includes('local')) return <CpuIcon className={className} />;
 
     return <Cpu className={className} />;
 };

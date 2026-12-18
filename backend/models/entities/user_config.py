@@ -53,6 +53,22 @@ class ProviderType(str, enum.Enum):
     # Special
     OPENAI_COMPATIBLE = "OPENAI_COMPATIBLE"  # Generic fallback
 
+    # Video Generation Providers (Section 24)
+    LUMA = "luma"
+    RUNWAY = "runway"
+    REPLICATE = "replicate"
+    KLING = "kling"
+    MINIMAX = "minimax"
+    COMFYUI_LOCAL = "comfyui_local"
+
+    # Audio Generation Providers (Section 24) - added in Task 2
+    # ELEVENLABS = "elevenlabs"
+    # OPENAI_TTS = "openai_tts"
+    # KOKORO = "kokoro"
+    # EDGE_TTS = "edge_tts"
+    # MUSICGEN = "musicgen"
+    # SUNO = "suno"
+
 
 class ConnectionStatus(str, enum.Enum):
     ACTIVE = "ACTIVE"
@@ -97,6 +113,10 @@ class UserModelConfig(BaseEntity):
     default_model = Column(String(100), nullable=False)
     available_models = Column(JSON, default=list)
     model_family = Column(String(50), nullable=True)
+
+    # Modality: text, video, audio (for multi-modal provider support)
+    modality = Column(String(20), default="text", nullable=False,
+                      comment="Generation modality: text, video, audio")
 
     # Local server configuration
     local_server_url = Column(String(500), nullable=True)
