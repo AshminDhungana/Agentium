@@ -61,13 +61,13 @@ class ProviderType(str, enum.Enum):
     MINIMAX = "minimax"
     COMFYUI_LOCAL = "comfyui_local"
 
-    # Audio Generation Providers (Section 24) - added in Task 2
-    # ELEVENLABS = "elevenlabs"
-    # OPENAI_TTS = "openai_tts"
-    # KOKORO = "kokoro"
-    # EDGE_TTS = "edge_tts"
-    # MUSICGEN = "musicgen"
-    # SUNO = "suno"
+    # Audio Generation Providers (Section 24)
+    ELEVENLABS = "elevenlabs"
+    OPENAI_TTS = "openai_tts"
+    KOKORO = "kokoro"
+    EDGE_TTS = "edge_tts"
+    MUSICGEN = "musicgen"
+    SUNO = "suno"
 
 
 class ConnectionStatus(str, enum.Enum):
@@ -281,6 +281,20 @@ class UserModelConfig(BaseEntity):
         # API keys are NOT interchangeable across DashScope regions.
         ProviderType.QIANWEN:     "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
         ProviderType.ZHIPU:       "https://open.bigmodel.cn/api/paas/v4",
+
+        # Video Generation Providers
+        ProviderType.LUMA:        "https://api.lumalabs.ai/dream-machine/v1",
+        ProviderType.RUNWAY:      "https://api.runwayml.com/v1",
+        ProviderType.REPLICATE:   "https://api.replicate.com/v1",
+        ProviderType.KLING:       "https://api.klingai.com/v1",
+        ProviderType.MINIMAX:     "https://api.minimax.chat/v1",
+
+        # Audio Generation Providers
+        ProviderType.ELEVENLABS:  "https://api.elevenlabs.io/v1",
+        ProviderType.OPENAI_TTS:  "https://api.openai.com/v1",
+        ProviderType.EDGE_TTS:    "https://speech.platform.bing.com",  # Microsoft Edge TTS endpoint
+        ProviderType.MUSICGEN:    "https://api-inference.huggingface.co/models/facebook/musicgen-large",
+        ProviderType.SUNO:        "https://api.suno.ai/v1",
     }
 
     # Providers with no safe universal default: each user's endpoint is
@@ -294,6 +308,7 @@ class UserModelConfig(BaseEntity):
         ProviderType.AZURE_OPENAI,
         ProviderType.CUSTOM,
         ProviderType.OPENAI_COMPATIBLE,
+        ProviderType.KOKORO,  # Local inference
     }
 
     def get_effective_base_url(self) -> Optional[str]:
@@ -320,7 +335,11 @@ class UserModelConfig(BaseEntity):
 
     def requires_api_key(self) -> bool:
         """Check if this provider requires an API key."""
-        no_key_required = [ProviderType.LOCAL]
+        no_key_required = [
+            ProviderType.LOCAL,
+            ProviderType.KOKORO,     # Local inference
+            ProviderType.EDGE_TTS,   # Free Microsoft service
+        ]
         return self.provider not in no_key_required
 
     def to_dict(self, include_api_key=False):

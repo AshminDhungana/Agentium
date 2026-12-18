@@ -227,6 +227,62 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
         cardIcon: <CpuIcon className="w-5 h-5" />,
         formGradient: 'from-green-400 to-emerald-600',
     },
+
+    // Audio Generation Providers
+    elevenlabs: {
+        label: 'ElevenLabs',
+        color: 'text-indigo-700 dark:text-indigo-400',
+        bg: 'bg-indigo-100 dark:bg-indigo-500/10',
+        border: 'dark:border-indigo-500/15',
+        gradient: 'from-indigo-500 to-purple-600',
+        cardIcon: <Mic className="w-5 h-5" />,
+        formGradient: 'from-indigo-400 to-purple-600',
+    },
+    openai_tts: {
+        label: 'OpenAI TTS',
+        color: 'text-emerald-700 dark:text-emerald-400',
+        bg: 'bg-emerald-100 dark:bg-emerald-500/10',
+        border: 'dark:border-emerald-500/15',
+        gradient: 'from-emerald-500 to-teal-600',
+        cardIcon: <Mic2 className="w-5 h-5" />,
+        formGradient: 'from-emerald-400 to-teal-600',
+    },
+    kokoro: {
+        label: 'Kokoro TTS',
+        color: 'text-orange-700 dark:text-orange-400',
+        bg: 'bg-orange-100 dark:bg-orange-500/10',
+        border: 'dark:border-orange-500/15',
+        gradient: 'from-orange-500 to-amber-600',
+        cardIcon: <Music className="w-5 h-5" />,
+        formGradient: 'from-orange-400 to-amber-600',
+    },
+    edge_tts: {
+        label: 'Edge TTS',
+        color: 'text-sky-700 dark:text-sky-400',
+        bg: 'bg-sky-100 dark:bg-sky-500/10',
+        border: 'dark:border-sky-500/15',
+        gradient: 'from-sky-500 to-blue-600',
+        cardIcon: <Mic2 className="w-5 h-5" />,
+        formGradient: 'from-sky-400 to-blue-600',
+    },
+    musicgen: {
+        label: 'MusicGen',
+        color: 'text-violet-700 dark:text-violet-400',
+        bg: 'bg-violet-100 dark:bg-violet-500/10',
+        border: 'dark:border-violet-500/15',
+        gradient: 'from-violet-500 to-purple-600',
+        cardIcon: <Music2 className="w-5 h-5" />,
+        formGradient: 'from-violet-400 to-purple-600',
+    },
+    suno: {
+        label: 'Suno AI',
+        color: 'text-pink-700 dark:text-pink-400',
+        bg: 'bg-pink-100 dark:bg-pink-500/10',
+        border: 'dark:border-pink-500/15',
+        gradient: 'from-pink-500 to-rose-600',
+        cardIcon: <Music2 className="w-5 h-5" />,
+        formGradient: 'from-pink-400 to-rose-600',
+    },
 };
 
 /** Fallback metadata for any provider not in the table above. */
@@ -277,6 +333,14 @@ export function getProviderMeta(provider: string): ProviderMeta {
     if (id.includes('minimax')) return PROVIDER_META.minimax;
     if (id.includes('comfyui') || id.includes('local')) return PROVIDER_META.comfyui_local;
 
+    // Audio providers
+    if (id.includes('elevenlabs') || id.includes('eleven')) return PROVIDER_META.elevenlabs;
+    if (id.includes('openai_tts') || id.includes('openaitts')) return PROVIDER_META.openai_tts;
+    if (id.includes('kokoro')) return PROVIDER_META.kokoro;
+    if (id.includes('edge_tts') || id.includes('edgetts') || (id.includes('edge') && id.includes('tts'))) return PROVIDER_META.edge_tts;
+    if (id.includes('musicgen')) return PROVIDER_META.musicgen;
+    if (id.includes('suno')) return PROVIDER_META.suno;
+
     if (import.meta.env.DEV) {
         console.warn(`[providerMeta] No match for provider: "${provider}" (normalised: "${id}")`);
     }
@@ -322,6 +386,14 @@ export const ProviderFormIcon: React.FC<{
     if (id.includes('kling')) return <Zap className={className} />;
     if (id.includes('minimax')) return <BrainCircuit className={className} />;
     if (id.includes('comfyui') || id.includes('local')) return <CpuIcon className={className} />;
+
+    // Audio providers
+    if (id.includes('elevenlabs') || id.includes('eleven')) return <Mic className={className} />;
+    if (id.includes('openai_tts') || id.includes('openaitts')) return <Mic2 className={className} />;
+    if (id.includes('kokoro')) return <Music className={className} />;
+    if (id.includes('edge_tts') || id.includes('edgetts') || (id.includes('edge') && id.includes('tts'))) return <Mic2 className={className} />;
+    if (id.includes('musicgen')) return <Music2 className={className} />;
+    if (id.includes('suno')) return <Music2 className={className} />;
 
     return <Cpu className={className} />;
 };

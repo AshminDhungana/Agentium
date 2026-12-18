@@ -499,6 +499,67 @@ async def list_providers():
             description="Local ComfyUI instance for custom video workflows",
             popular_models=["wan2.1", "ltx-video", "hunyuan-video", "custom"]
         ),
+
+        # Audio Generation Providers
+        ProviderInfo(
+            id=ProviderType.ELEVENLABS.value,
+            name="elevenlabs",
+            display_name="ElevenLabs",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.elevenlabs.io/v1",
+            description="Premium text-to-speech with voice cloning and multilingual support",
+            popular_models=["eleven_multilingual_v2", "eleven_turbo_v2", "eleven_flash_v2"]
+        ),
+        ProviderInfo(
+            id=ProviderType.OPENAI_TTS.value,
+            name="openai_tts",
+            display_name="OpenAI TTS",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.openai.com/v1",
+            description="OpenAI's text-to-speech models with multiple voices",
+            popular_models=["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]
+        ),
+        ProviderInfo(
+            id=ProviderType.KOKORO.value,
+            name="kokoro",
+            display_name="Kokoro TTS",
+            requires_api_key=False,
+            requires_base_url=True,
+            default_base_url="http://localhost:8880",
+            description="Lightweight local TTS with 82M parameters - fast and efficient",
+            popular_models=["kokoro-v0.19", "kokoro-v1.0"]
+        ),
+        ProviderInfo(
+            id=ProviderType.EDGE_TTS.value,
+            name="edge_tts",
+            display_name="Microsoft Edge TTS",
+            requires_api_key=False,
+            requires_base_url=False,
+            description="Free Microsoft Edge neural voices - 400+ voices across 140+ locales",
+            popular_models=["en-US-AriaNeural", "en-US-GuyNeural", "zh-CN-XiaoxiaoNeural"]
+        ),
+        ProviderInfo(
+            id=ProviderType.MUSICGEN.value,
+            name="musicgen",
+            display_name="MusicGen",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api-inference.huggingface.co/models/facebook/musicgen-large",
+            description="Facebook's MusicGen - text-to-music generation",
+            popular_models=["musicgen-large", "musicgen-medium", "musicgen-small", "musicgen-melody"]
+        ),
+        ProviderInfo(
+            id=ProviderType.SUNO.value,
+            name="suno",
+            display_name="Suno AI",
+            requires_api_key=True,
+            requires_base_url=False,
+            default_base_url="https://api.suno.ai/v1",
+            description="Suno AI - full song generation with lyrics and vocals",
+            popular_models=["chirp-v3", "chirp-v3.5"]
+        ),
     ]
     return providers
 

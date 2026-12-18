@@ -210,7 +210,14 @@ export type ProviderType =
     | 'replicate'
     | 'kling'
     | 'minimax'
-    | 'comfyui_local';
+    | 'comfyui_local'
+    // Audio Generation Providers
+    | 'elevenlabs'
+    | 'openai_tts'
+    | 'kokoro'
+    | 'edge_tts'
+    | 'musicgen'
+    | 'suno';
 
 export interface ProviderInfo {
     id: ProviderType;
