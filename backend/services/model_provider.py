@@ -470,6 +470,11 @@ def calculate_cost(
 class BaseModelProvider(ABC):
     """Abstract base for all model providers."""
 
+    # Default modalities supported by this provider class.
+    # Override in subclasses to specify supported modalities.
+    # Options: "text", "video", "audio"
+    SUPPORTED_MODALITIES: List[str] = ["text"]
+
     def __init__(self, config: UserModelConfig):
         """Init."""
 
@@ -756,6 +761,8 @@ class OpenAICompatibleProvider(BaseModelProvider):
     Works with Groq, Mistral, Together, Fireworks, Local models, etc.
     GeminiProvider and LocalProvider inherit generate_with_tools() automatically.
     """
+    # Default modalities - can be overridden by specific provider configs
+    SUPPORTED_MODALITIES: List[str] = ["text"]
 
     async def generate(self, system_prompt: str, user_message: str, **kwargs) -> Dict[str, Any]:
         """Generate."""
@@ -1326,6 +1333,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
 
 class AnthropicProvider(BaseModelProvider):
     """Anthropic Claude API."""
+    SUPPORTED_MODALITIES: List[str] = ["text"]
 
     @staticmethod
     def _anthropic_base_url(config) -> Optional[str]:
@@ -1774,6 +1782,7 @@ class AnthropicProvider(BaseModelProvider):
 
 class LocalProvider(OpenAICompatibleProvider):
     """Local models via Ollama, llama.cpp, LM Studio, etc."""
+    SUPPORTED_MODALITIES: List[str] = ["text"]
 
     async def generate(self, system_prompt: str, user_message: str, **kwargs) -> Dict[str, Any]:
         """Generate."""
@@ -1881,6 +1890,133 @@ PROVIDERS = {
     ProviderType.MUSICGEN:        OpenAICompatibleProvider,
     ProviderType.SUNO:            OpenAICompatibleProvider,
 }
+
+# ─── Capability Detection ───────────────────────────────────────────────────────
+
+# Maps each provider type to its supported modalities.
+# Modalities: "text", "video", "audio"
+PROVIDER_MODALITIES: Dict[ProviderType, List[str]] = {
+    # Text providers
+    ProviderType.OPENAI:          ["text", "audio"],  # OpenAI supports TTS
+    ProviderType.ANTHROPIC:       ["text"],
+    ProviderType.GEMINI:          ["text"],
+    ProviderType.GROQ:            ["text"],
+    ProviderType.MISTRAL:         ["text"],
+    ProviderType.COHERE:          ["text"],
+    ProviderType.TOGETHER:        ["text"],
+    ProviderType.FIREWORKS:       ["text"],
+    ProviderType.PERPLEXITY:      ["text"],
+    ProviderType.AI21:            ["text"],
+    ProviderType.MOONSHOT:        ["text"],
+    ProviderType.DEEPSEEK:        ["text"],
+    ProviderType.QIANWEN:         ["text"],
+    ProviderType.ZHIPU:           ["text"],
+    ProviderType.XAI:             ["text"],
+    ProviderType.AZURE_OPENAI:    ["text", "audio"],  # Azure OpenAI supports TTS
+    ProviderType.LOCAL:           ["text"],
+    ProviderType.CUSTOM:          ["text"],
+    ProviderType.OPENAI_COMPATIBLE: ["text"],
+    ProviderType.OPENROUTER:      ["text"],
+
+    # Video Generation Providers
+    ProviderType.LUMA:            ["video"],
+    ProviderType.RUNWAY:          ["video"],
+    ProviderType.REPLICATE:       ["video", "audio"],  # Replicate hosts many models
+    ProviderType.KLING:           ["video"],
+    ProviderType.MINIMAX:         ["video"],
+    ProviderType.COMFYUI_LOCAL:   ["video"],
+
+    # Audio Generation Providers
+    ProviderType.ELEVENLABS:      ["audio"],
+    ProviderType.OPENAI_TTS:      ["audio"],
+    ProviderType.KOKORO:          ["audio"],
+    ProviderType.EDGE_TTS:        ["audio"],
+    ProviderType.MUSICGEN:        ["audio"],
+    ProviderType.SUNO:            ["audio"],
+}
+
+
+def get_provider_modalities(provider: ProviderType) -> List[str]:
+    """
+    Get the supported modalities for a provider type.
+
+    Args:
+        provider: The ProviderType enum value
+
+    Returns:
+        List of supported modalities: "text", "video", "audio"
+    """
+    return PROVIDER_MODALITIES.get(provider, ["text"])
+
+
+def provider_supports_modality(provider: ProviderType, modality: str) -> bool:
+    """
+    Check if a provider supports a specific modality.
+
+    Args:
+        provider: The ProviderType enum value
+        modality: The modality to check ("text", "video", "audio")
+
+    Returns:
+        True if the provider supports the modality, False otherwise
+    """
+    return modality in get_provider_modalities(provider)
+
+
+def get_providers_by_modality(modality: str) -> List[ProviderType]:
+    """
+    Get all provider types that support a specific modality.
+
+    Args:
+        modality: The modality to filter by ("text", "video", "audio")
+
+    Returns:
+        List of ProviderType enum values that support the modality
+    """
+    return [
+        provider for provider, modalities in PROVIDER_MODALITIES.items()
+        if modality in modalities
+    ]
+
+
+def get_all_modalities() -> List[str]:
+    """
+    Get all unique modalities supported by any provider.
+
+    Returns:
+        List of unique modalities: ["text", "video", "audio"]
+    """
+    modalities = set()
+    for m in PROVIDER_MODALITIES.values():
+        modalities.update(m)
+    return sorted(modalities)
+
+
+def get_provider_capabilities(provider: ProviderType) -> Dict[str, Any]:
+    """
+    Get comprehensive capability information for a provider.
+
+    Args:
+        provider: The ProviderType enum value
+
+    Returns:
+        Dictionary with modalities and other capability info
+    """
+    modalities = get_provider_modalities(provider)
+    provider_class = PROVIDERS.get(provider)
+
+    return {
+        "modalities": modalities,
+        "supports_text": "text" in modalities,
+        "supports_video": "video" in modalities,
+        "supports_audio": "audio" in modalities,
+        "provider_class": provider_class.__name__ if provider_class else "Unknown",
+        "requires_api_key": provider not in {
+            ProviderType.LOCAL,
+            ProviderType.KOKORO,
+            ProviderType.EDGE_TTS,
+        },
+    }
 
 def build_tool_executor(
     agent_id: str,
@@ -2818,3 +2954,304 @@ class ModelService:
             ],
         }
         return defaults.get(provider, ["model-1", "model-2"])
+
+    @staticmethod
+    async def test_provider_credentials(
+        provider: ProviderType,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        local_server_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Test provider credentials without creating a config.
+        Returns success status and details about the connection.
+
+        This is used during provider setup to validate credentials before saving.
+        """
+        try:
+            base_url = ModelService._normalize_base_url(base_url)
+            modalities = get_provider_modalities(provider)
+
+            # Handle different provider types based on modality
+            if "video" in modalities:
+                return await ModelService._test_video_provider(provider, api_key, base_url)
+            elif "audio" in modalities:
+                return await ModelService._test_audio_provider(provider, api_key, base_url, local_server_url)
+            else:
+                # Text providers - use existing test_connection logic with a temporary config
+                from backend.models.entities.user_config import UserModelConfig
+                temp_config = UserModelConfig(
+                    provider=provider,
+                    default_model=ModelService._get_default_models(provider)[0] if ModelService._get_default_models(provider) else "test",
+                    api_base_url=base_url,
+                    local_server_url=local_server_url,
+                )
+                if api_key:
+                    from backend.core.security import encrypt_api_key
+                    temp_config.api_key_encrypted = encrypt_api_key(api_key)
+
+                return await ModelService.test_connection(temp_config)
+
+        except Exception as e:
+            logger.error(f"Credential test failed for {provider}: {e}")
+            return {"success": False, "error": str(e)[:200]}
+
+    @staticmethod
+    async def _test_video_provider(
+        provider: ProviderType,
+        api_key: Optional[str],
+        base_url: Optional[str],
+    ) -> Dict[str, Any]:
+        """Test video generation provider credentials."""
+        import httpx
+
+        try:
+            if not base_url:
+                # Get default base URL from provider config
+                from backend.models.entities.user_config import UserModelConfig
+                temp_config = UserModelConfig(provider=provider)
+                base_url = temp_config.get_effective_base_url()
+
+            if not base_url:
+                return {"success": False, "error": "No base URL configured for provider"}
+
+            headers = {"Accept": "application/json"}
+            if api_key:
+                # Most video providers use Bearer token auth
+                headers["Authorization"] = f"Bearer {api_key}"
+
+            # Test endpoint varies by provider
+            test_url = base_url.rstrip('/')
+
+            if provider == ProviderType.LUMA:
+                # Luma uses /generations endpoint - test with a simple list or status call
+                test_url += "/generations"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url, params={"limit": 1})
+            elif provider == ProviderType.RUNWAY:
+                # Runway - test with models list or task status
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.REPLICATE:
+                # Replicate - test with models list
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.KLING:
+                # Kling AI - test with models endpoint
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.MINIMAX:
+                # MiniMax - test with models endpoint
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.COMFYUI_LOCAL:
+                # ComfyUI local - test with system stats or prompt endpoint
+                test_url += "/system_stats"
+                async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            else:
+                # Generic OpenAI-compatible test
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+
+            if resp.status_code == 200:
+                return {
+                    "success": True,
+                    "message": f"Successfully connected to {provider.value}",
+                    "latency_ms": 0,
+                    "model": None,
+                    "tokens": 0,
+                }
+            elif resp.status_code == 401:
+                return {"success": False, "error": "Invalid API key"}
+            elif resp.status_code == 403:
+                return {"success": False, "error": "Access forbidden - check API key permissions"}
+            else:
+                return {"success": False, "error": f"HTTP {resp.status_code}: {resp.text[:200]}"}
+
+        except httpx.TimeoutException:
+            return {"success": False, "error": "Connection timeout"}
+        except httpx.ConnectError:
+            return {"success": False, "error": "Cannot connect to provider endpoint"}
+        except Exception as e:
+            logger.error(f"Video provider test failed for {provider}: {e}")
+            return {"success": False, "error": str(e)[:200]}
+
+    @staticmethod
+    async def _test_audio_provider(
+        provider: ProviderType,
+        api_key: Optional[str],
+        base_url: Optional[str],
+        local_server_url: Optional[str],
+    ) -> Dict[str, Any]:
+        """Test audio generation provider credentials."""
+        import httpx
+
+        try:
+            if not base_url:
+                from backend.models.entities.user_config import UserModelConfig
+                temp_config = UserModelConfig(provider=provider)
+                base_url = temp_config.get_effective_base_url()
+
+            if not base_url and provider not in [ProviderType.EDGE_TTS, ProviderType.KOKORO]:
+                return {"success": False, "error": "No base URL configured for provider"}
+
+            # Edge TTS and Kokoro don't require API keys or base URLs in the traditional sense
+            if provider == ProviderType.EDGE_TTS:
+                # Edge TTS is a free Microsoft service - test by trying to list voices
+                try:
+                    import edge_tts
+                    voices = await edge_tts.list_voices()
+                    if voices:
+                        return {
+                            "success": True,
+                            "message": f"Edge TTS available - {len(voices)} voices found",
+                            "latency_ms": 0,
+                            "model": None,
+                            "tokens": 0,
+                        }
+                    else:
+                        return {"success": False, "error": "No voices found"}
+                except ImportError:
+                    return {"success": False, "error": "edge-tts package not installed"}
+                except Exception as e:
+                    return {"success": False, "error": f"Edge TTS error: {str(e)[:200]}"}
+
+            if provider == ProviderType.KOKORO:
+                # Kokoro is local inference - test local server connection
+                test_url = local_server_url or base_url or "http://localhost:8880"
+                try:
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        resp = await client.get(f"{test_url}/health")
+                    if resp.status_code == 200:
+                        return {
+                            "success": True,
+                            "message": "Kokoro local server reachable",
+                            "latency_ms": 0,
+                            "model": None,
+                            "tokens": 0,
+                        }
+                    else:
+                        return {"success": False, "error": f"Kokoro server returned HTTP {resp.status_code}"}
+                except httpx.ConnectError:
+                    return {"success": False, "error": "Cannot connect to Kokoro local server"}
+                except Exception as e:
+                    return {"success": False, "error": str(e)[:200]}
+
+            # Other audio providers use standard API key auth
+            headers = {"Accept": "application/json"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+
+            test_url = base_url.rstrip('/')
+
+            if provider == ProviderType.ELEVENLABS:
+                # ElevenLabs - test with voices endpoint
+                test_url += "/voices"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.OPENAI_TTS:
+                # OpenAI TTS - use models endpoint (same as OpenAI)
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.MUSICGEN:
+                # MusicGen on Hugging Face - test with model info
+                test_url += "/facebook/musicgen-large"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            elif provider == ProviderType.SUNO:
+                # Suno AI - test with credits or generations endpoint
+                test_url += "/credits"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+            else:
+                # Generic test
+                test_url += "/models"
+                async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+                    resp = await client.get(test_url)
+
+            if resp.status_code == 200:
+                return {
+                    "success": True,
+                    "message": f"Successfully connected to {provider.value}",
+                    "latency_ms": 0,
+                    "model": None,
+                    "tokens": 0,
+                }
+            elif resp.status_code == 401:
+                return {"success": False, "error": "Invalid API key"}
+            elif resp.status_code == 403:
+                return {"success": False, "error": "Access forbidden - check API key permissions"}
+            else:
+                return {"success": False, "error": f"HTTP {resp.status_code}: {resp.text[:200]}"}
+
+        except httpx.TimeoutException:
+            return {"success": False, "error": "Connection timeout"}
+        except httpx.ConnectError:
+            return {"success": False, "error": "Cannot connect to provider endpoint"}
+        except Exception as e:
+            logger.error(f"Audio provider test failed for {provider}: {e}")
+            return {"success": False, "error": str(e)[:200]}
+
+    @staticmethod
+    async def validate_provider_config(
+        provider: ProviderType,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        local_server_url: Optional[str] = None,
+        default_model: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Validate a provider configuration comprehensively.
+        Returns detailed validation results including:
+        - Credential validity
+        - Available models
+        - Pricing info (if available)
+        - Supported modalities
+        """
+        # Test credentials
+        cred_result = await ModelService.test_provider_credentials(
+            provider, api_key, base_url, local_server_url
+        )
+
+        # Always get modality info
+        capabilities = get_provider_capabilities(provider)
+
+        if not cred_result.get("success"):
+            return {
+                "valid": False,
+                "credential_test": cred_result,
+                "models": [],
+                "pricing": {},
+                "modalities": capabilities["modalities"],
+                "supports_text": capabilities["supports_text"],
+                "supports_video": capabilities["supports_video"],
+                "supports_audio": capabilities["supports_audio"],
+            }
+
+        # Fetch available models
+        models = await ModelService.list_models_for_provider(provider, api_key, base_url)
+
+        # Fetch pricing if available
+        pricing = await ModelService.fetch_model_pricing(provider, api_key, base_url)
+
+        # Get modality info
+        capabilities = get_provider_capabilities(provider)
+
+        return {
+            "valid": True,
+            "credential_test": cred_result,
+            "models": models,
+            "pricing": {k: {"input_per_1m": v[0], "output_per_1m": v[1]} if v else None
+                       for k, v in pricing.items()},
+            "modalities": capabilities["modalities"],
+            "supports_text": capabilities["supports_text"],
+            "supports_video": capabilities["supports_video"],
+            "supports_audio": capabilities["supports_audio"],
+        }

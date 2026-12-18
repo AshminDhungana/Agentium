@@ -4,7 +4,10 @@ import type {
     ProviderInfo,
     TestResult,
     UniversalProviderInput,
-    ProviderType
+    ProviderType,
+    TestProviderCredentialsRequest,
+    ValidateProviderConfigRequest,
+    ProviderValidationResponse
 } from '../types';
 
 /** Per-model price in USD per 1M tokens. `null` => free / unknown (suppress). */
@@ -148,6 +151,18 @@ export const modelsApi = {
         daily_breakdown: Record<string, { tokens: number; requests: number; cost: number }>;
     }> => {
         const response = await api.get(`/api/v1/models/configs/${configId}/usage?days=${days}`);
+        return response.data;
+    },
+
+    // Test provider credentials (no config needed)
+    testProviderCredentials: async (request: TestProviderCredentialsRequest): Promise<TestResult> => {
+        const response = await api.post('/api/v1/models/providers/test-credentials', request);
+        return response.data;
+    },
+
+    // Validate provider configuration (returns full capability info)
+    validateProviderConfig: async (request: ValidateProviderConfigRequest): Promise<ProviderValidationResponse> => {
+        const response = await api.post('/api/v1/models/providers/validate-config', request);
         return response.data;
     }
 };

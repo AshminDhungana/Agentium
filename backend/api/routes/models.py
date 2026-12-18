@@ -20,7 +20,10 @@ from backend.models.entities.user_config import (
     ConnectionStatus,
     ModelUsageLog,
 )
-from backend.services.model_provider import ModelService
+from backend.services.model_provider import (
+    ModelService,
+    get_provider_capabilities,
+)
 from backend.services.pricing_sync_service import PricingSyncService
 from backend.models.entities.model_pricing import ModelPricing
 
@@ -146,6 +149,11 @@ class ProviderInfo(BaseModel):
     default_base_url: Optional[str] = None
     description: str
     popular_models: List[str] = Field(default_factory=list)
+    # Capability detection fields
+    modalities: List[str] = Field(default_factory=list)
+    supports_text: bool = False
+    supports_video: bool = False
+    supports_audio: bool = False
 
 
 class TestResult(BaseModel):
@@ -175,12 +183,82 @@ class FetchModelsRequest(BaseModel):
     @field_validator('provider', mode='before')
     @classmethod
     def _normalize_provider(cls, v):
-        # Frontend sends lowercase provider ids (e.g. 'openai', 'custom'); the
-        # ProviderType enum is uppercase. Normalize so the request validates
-        # instead of returning 422 (which previously crashed the React tree).
+        # Frontend sends lowercase provider ids (e.g. 'openai', 'custom', 'luma');
+        # ProviderType enum has mixed case: text providers are uppercase,
+        # video/audio providers are lowercase. Try as-is first, then uppercase.
         if isinstance(v, str):
-            return v.upper()
+            # First try the value as-is (works for video/audio providers like 'luma')
+            try:
+                return ProviderType(v)
+            except ValueError:
+                pass
+            # Then try uppercase (works for text providers like 'openai' -> 'OPENAI')
+            try:
+                return ProviderType(v.upper())
+            except ValueError:
+                pass
+            # If both fail, return original to let pydantic raise the error
+            return v
         return v
+
+
+class TestProviderCredentialsRequest(BaseModel):
+    """Request to test provider credentials without creating a config."""
+    provider: ProviderType
+    api_key: Optional[str] = None
+    api_base_url: Optional[str] = None
+    local_server_url: Optional[str] = None
+
+    @field_validator('provider', mode='before')
+    @classmethod
+    def _normalize_provider(cls, v):
+        if isinstance(v, str):
+            try:
+                return ProviderType(v)
+            except ValueError:
+                pass
+            try:
+                return ProviderType(v.upper())
+            except ValueError:
+                pass
+            return v
+        return v
+
+
+class ValidateProviderConfigRequest(BaseModel):
+    """Request to validate a provider configuration comprehensively."""
+    provider: ProviderType
+    api_key: Optional[str] = None
+    api_base_url: Optional[str] = None
+    local_server_url: Optional[str] = None
+    default_model: Optional[str] = None
+
+    @field_validator('provider', mode='before')
+    @classmethod
+    def _normalize_provider(cls, v):
+        if isinstance(v, str):
+            try:
+                return ProviderType(v)
+            except ValueError:
+                pass
+            try:
+                return ProviderType(v.upper())
+            except ValueError:
+                pass
+            return v
+        return v
+
+
+class ProviderValidationResponse(BaseModel):
+    """Response for provider validation."""
+    valid: bool
+    credential_test: TestResult
+    models: List[str] = Field(default_factory=list)
+    pricing: Dict[str, Optional[Dict[str, float]]] = Field(default_factory=dict)
+    modalities: List[str] = Field(default_factory=list)
+    supports_text: bool = False
+    supports_video: bool = False
+    supports_audio: bool = False
 
 
 class ModelPrice(BaseModel):
@@ -326,241 +404,265 @@ def _update_head_preferred_config_if_default(db: Session, config: UserModelConfi
 )
 async def list_providers():
     """List ALL available provider types. Model lists fetched dynamically."""
-    providers = [
-        ProviderInfo(
-            id=ProviderType.OPENAI.value,
-            name="openai",
-            display_name="OpenAI",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.openai.com/v1",
-            description="GPT-5.6 Sol, Terra, and Luna frontier models",
-            popular_models=["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"]
-        ),
-        ProviderInfo(
-            id=ProviderType.ANTHROPIC.value,
-            name="anthropic",
-            display_name="Anthropic Claude",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.anthropic.com/v1",
-            description="Claude Opus 4.8, Sonnet 5, Fable 5, Haiku 4.5 - excellent reasoning and coding",
-            popular_models=["claude-opus-4-8", "claude-sonnet-5", "claude-fable-5", "claude-haiku-4-5"]
-        ),
-        ProviderInfo(
-            id=ProviderType.GEMINI.value,
-            name="gemini",
-            display_name="Google Gemini",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            description="Google's multimodal models (Gemini 3.5 Pro, 3.5 Flash)",
-            popular_models=["gemini-3.5-pro", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
-        ),
-        ProviderInfo(
-            id=ProviderType.GROQ.value,
-            name="groq",
-            display_name="Groq",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.groq.com/openai/v1",
-            description="Ultra-fast inference with Llama 4 and DeepSeek R1",
-            popular_models=["llama-4-scout-17b-16e-instruct", "llama-4-maverick-17b-128e-instruct", "deepseek-r1-distill-llama-70b"]
-        ),
-        ProviderInfo(
-            id=ProviderType.MISTRAL.value,
-            name="mistral",
-            display_name="Mistral AI",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.mistral.ai/v1",
-            description="European AI with Mistral Medium 3.5, Small 4, and Codestral",
-            popular_models=["mistral-medium-latest", "mistral-small-latest", "codestral-latest"]
-        ),
-        ProviderInfo(
-            id=ProviderType.TOGETHER.value,
-            name="together",
-            display_name="Together AI",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.together.xyz/v1",
-            description="100+ open-source models (Qwen3.7, DeepSeek V4, Llama 3.3)",
-            popular_models=["Qwen/Qwen3.7-Max", "deepseek-ai/DeepSeek-V4-Pro", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]
-        ),
-        ProviderInfo(
-            id=ProviderType.COHERE.value,
-            name="cohere",
-            display_name="Cohere",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.cohere.ai/v1",
-            description="Command A+, A, and A Reasoning models",
-            popular_models=["command-a-plus-05-2026", "command-a-03-2025", "command-a-reasoning-08-2025"]
-        ),
-        ProviderInfo(
-            id=ProviderType.MOONSHOT.value,
-            name="moonshot",
-            display_name="Moonshot (Kimi)",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.moonshot.cn/v1",
-            description="Kimi - Long context (200K+ tokens), Chinese/English",
-            popular_models=["kimi-k2", "moonshot-v1-32k", "moonshot-v1-128k"]
-        ),
-        ProviderInfo(
-            id=ProviderType.DEEPSEEK.value,
-            name="deepseek",
-            display_name="DeepSeek",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.deepseek.com/v1",
-            description="DeepSeek Chat and Reasoner models",
-            popular_models=["deepseek-chat", "deepseek-reasoner"]
-        ),
-        ProviderInfo(
-            id=ProviderType.AZURE_OPENAI.value,
-            name="azure_openai",
-            display_name="Azure OpenAI",
-            requires_api_key=True,
-            requires_base_url=True,
-            default_base_url="https://{resource}.openai.azure.com",
-            description="Enterprise OpenAI through Azure (requires Endpoint URL)",
-            popular_models=["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"]
-        ),
-        ProviderInfo(
-            id=ProviderType.LOCAL.value,
-            name="local",
-            display_name="Local (Ollama/LM Studio)",
-            requires_api_key=False,
-            requires_base_url=False,
-            default_base_url=settings.OLLAMA_BASE_URL,
-            description="Run models locally with Ollama or LM Studio",
-            popular_models=["llama3.3", "qwen2.5", "gemma2", "mistral"]
-        ),
+    # Base provider metadata (without capabilities - those are added dynamically)
+    provider_metadata = [
+        {
+            "provider": ProviderType.OPENAI,
+            "name": "openai",
+            "display_name": "OpenAI",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.openai.com/v1",
+            "description": "GPT-5.6 Sol, Terra, and Luna frontier models",
+            "popular_models": ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"]
+        },
+        {
+            "provider": ProviderType.ANTHROPIC,
+            "name": "anthropic",
+            "display_name": "Anthropic Claude",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.anthropic.com/v1",
+            "description": "Claude Opus 4.8, Sonnet 5, Fable 5, Haiku 4.5 - excellent reasoning and coding",
+            "popular_models": ["claude-opus-4-8", "claude-sonnet-5", "claude-fable-5", "claude-haiku-4-5"]
+        },
+        {
+            "provider": ProviderType.GEMINI,
+            "name": "gemini",
+            "display_name": "Google Gemini",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "description": "Google's multimodal models (Gemini 3.5 Pro, 3.5 Flash)",
+            "popular_models": ["gemini-3.5-pro", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+        },
+        {
+            "provider": ProviderType.GROQ,
+            "name": "groq",
+            "display_name": "Groq",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.groq.com/openai/v1",
+            "description": "Ultra-fast inference with Llama 4 and DeepSeek R1",
+            "popular_models": ["llama-4-scout-17b-16e-instruct", "llama-4-maverick-17b-128e-instruct", "deepseek-r1-distill-llama-70b"]
+        },
+        {
+            "provider": ProviderType.MISTRAL,
+            "name": "mistral",
+            "display_name": "Mistral AI",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.mistral.ai/v1",
+            "description": "European AI with Mistral Medium 3.5, Small 4, and Codestral",
+            "popular_models": ["mistral-medium-latest", "mistral-small-latest", "codestral-latest"]
+        },
+        {
+            "provider": ProviderType.TOGETHER,
+            "name": "together",
+            "display_name": "Together AI",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.together.xyz/v1",
+            "description": "100+ open-source models (Qwen3.7, DeepSeek V4, Llama 3.3)",
+            "popular_models": ["Qwen/Qwen3.7-Max", "deepseek-ai/DeepSeek-V4-Pro", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]
+        },
+        {
+            "provider": ProviderType.COHERE,
+            "name": "cohere",
+            "display_name": "Cohere",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.cohere.ai/v1",
+            "description": "Command A+, A, and A Reasoning models",
+            "popular_models": ["command-a-plus-05-2026", "command-a-03-2025", "command-a-reasoning-08-2025"]
+        },
+        {
+            "provider": ProviderType.MOONSHOT,
+            "name": "moonshot",
+            "display_name": "Moonshot (Kimi)",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.moonshot.cn/v1",
+            "description": "Kimi - Long context (200K+ tokens), Chinese/English",
+            "popular_models": ["kimi-k2", "moonshot-v1-32k", "moonshot-v1-128k"]
+        },
+        {
+            "provider": ProviderType.DEEPSEEK,
+            "name": "deepseek",
+            "display_name": "DeepSeek",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.deepseek.com/v1",
+            "description": "DeepSeek Chat and Reasoner models",
+            "popular_models": ["deepseek-chat", "deepseek-reasoner"]
+        },
+        {
+            "provider": ProviderType.AZURE_OPENAI,
+            "name": "azure_openai",
+            "display_name": "Azure OpenAI",
+            "requires_api_key": True,
+            "requires_base_url": True,
+            "default_base_url": "https://{resource}.openai.azure.com",
+            "description": "Enterprise OpenAI through Azure (requires Endpoint URL)",
+            "popular_models": ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"]
+        },
+        {
+            "provider": ProviderType.LOCAL,
+            "name": "local",
+            "display_name": "Local (Ollama/LM Studio)",
+            "requires_api_key": False,
+            "requires_base_url": False,
+            "default_base_url": settings.OLLAMA_BASE_URL,
+            "description": "Run models locally with Ollama or LM Studio",
+            "popular_models": ["llama3.3", "qwen2.5", "gemma2", "mistral"]
+        },
 
         # Video Generation Providers
-        ProviderInfo(
-            id=ProviderType.LUMA.value,
-            name="luma",
-            display_name="Luma AI",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.lumalabs.ai/dream-machine/v1",
-            description="Dream Machine - high-quality video generation from text/images",
-            popular_models=["ray-2", "ray-1.6", "ray-1.5"]
-        ),
-        ProviderInfo(
-            id=ProviderType.RUNWAY.value,
-            name="runway",
-            display_name="Runway",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.runwayml.com/v1",
-            description="Gen-3 Alpha, Gen-2 - professional video generation",
-            popular_models=["gen-3-alpha", "gen-3-alpha-turbo", "gen-2"]
-        ),
-        ProviderInfo(
-            id=ProviderType.REPLICATE.value,
-            name="replicate",
-            display_name="Replicate",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.replicate.com/v1",
-            description="Run open-source video models (Luma, Kling, MiniMax, etc.)",
-            popular_models=["luma/ray-2", "kwaivgi/kling-v1.6", "minimax/video-01"]
-        ),
-        ProviderInfo(
-            id=ProviderType.KLING.value,
-            name="kling",
-            display_name="Kling AI",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.klingai.com/v1",
-            description="Kling v1.6 - high-quality video generation from Kuaishou",
-            popular_models=["kling-v1.6", "kling-v1.5", "kling-v1.0"]
-        ),
-        ProviderInfo(
-            id=ProviderType.MINIMAX.value,
-            name="minimax",
-            display_name="MiniMax",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.minimax.chat/v1",
-            description="MiniMax Video-01 - Chinese video generation model",
-            popular_models=["video-01", "video-01-live"]
-        ),
-        ProviderInfo(
-            id=ProviderType.COMFYUI_LOCAL.value,
-            name="comfyui_local",
-            display_name="ComfyUI (Local)",
-            requires_api_key=False,
-            requires_base_url=True,
-            default_base_url="http://localhost:8188",
-            description="Local ComfyUI instance for custom video workflows",
-            popular_models=["wan2.1", "ltx-video", "hunyuan-video", "custom"]
-        ),
+        {
+            "provider": ProviderType.LUMA,
+            "name": "luma",
+            "display_name": "Luma AI",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.lumalabs.ai/dream-machine/v1",
+            "description": "Dream Machine - high-quality video generation from text/images",
+            "popular_models": ["ray-2", "ray-1.6", "ray-1.5"]
+        },
+        {
+            "provider": ProviderType.RUNWAY,
+            "name": "runway",
+            "display_name": "Runway",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.runwayml.com/v1",
+            "description": "Gen-3 Alpha, Gen-2 - professional video generation",
+            "popular_models": ["gen-3-alpha", "gen-3-alpha-turbo", "gen-2"]
+        },
+        {
+            "provider": ProviderType.REPLICATE,
+            "name": "replicate",
+            "display_name": "Replicate",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.replicate.com/v1",
+            "description": "Run open-source video models (Luma, Kling, MiniMax, etc.)",
+            "popular_models": ["luma/ray-2", "kwaivgi/kling-v1.6", "minimax/video-01"]
+        },
+        {
+            "provider": ProviderType.KLING,
+            "name": "kling",
+            "display_name": "Kling AI",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.klingai.com/v1",
+            "description": "Kling v1.6 - high-quality video generation from Kuaishou",
+            "popular_models": ["kling-v1.6", "kling-v1.5", "kling-v1.0"]
+        },
+        {
+            "provider": ProviderType.MINIMAX,
+            "name": "minimax",
+            "display_name": "MiniMax",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.minimax.chat/v1",
+            "description": "MiniMax Video-01 - Chinese video generation model",
+            "popular_models": ["video-01", "video-01-live"]
+        },
+        {
+            "provider": ProviderType.COMFYUI_LOCAL,
+            "name": "comfyui_local",
+            "display_name": "ComfyUI (Local)",
+            "requires_api_key": False,
+            "requires_base_url": True,
+            "default_base_url": "http://localhost:8188",
+            "description": "Local ComfyUI instance for custom video workflows",
+            "popular_models": ["wan2.1", "ltx-video", "hunyuan-video", "custom"]
+        },
 
         # Audio Generation Providers
-        ProviderInfo(
-            id=ProviderType.ELEVENLABS.value,
-            name="elevenlabs",
-            display_name="ElevenLabs",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.elevenlabs.io/v1",
-            description="Premium text-to-speech with voice cloning and multilingual support",
-            popular_models=["eleven_multilingual_v2", "eleven_turbo_v2", "eleven_flash_v2"]
-        ),
-        ProviderInfo(
-            id=ProviderType.OPENAI_TTS.value,
-            name="openai_tts",
-            display_name="OpenAI TTS",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.openai.com/v1",
-            description="OpenAI's text-to-speech models with multiple voices",
-            popular_models=["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]
-        ),
-        ProviderInfo(
-            id=ProviderType.KOKORO.value,
-            name="kokoro",
-            display_name="Kokoro TTS",
-            requires_api_key=False,
-            requires_base_url=True,
-            default_base_url="http://localhost:8880",
-            description="Lightweight local TTS with 82M parameters - fast and efficient",
-            popular_models=["kokoro-v0.19", "kokoro-v1.0"]
-        ),
-        ProviderInfo(
-            id=ProviderType.EDGE_TTS.value,
-            name="edge_tts",
-            display_name="Microsoft Edge TTS",
-            requires_api_key=False,
-            requires_base_url=False,
-            description="Free Microsoft Edge neural voices - 400+ voices across 140+ locales",
-            popular_models=["en-US-AriaNeural", "en-US-GuyNeural", "zh-CN-XiaoxiaoNeural"]
-        ),
-        ProviderInfo(
-            id=ProviderType.MUSICGEN.value,
-            name="musicgen",
-            display_name="MusicGen",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api-inference.huggingface.co/models/facebook/musicgen-large",
-            description="Facebook's MusicGen - text-to-music generation",
-            popular_models=["musicgen-large", "musicgen-medium", "musicgen-small", "musicgen-melody"]
-        ),
-        ProviderInfo(
-            id=ProviderType.SUNO.value,
-            name="suno",
-            display_name="Suno AI",
-            requires_api_key=True,
-            requires_base_url=False,
-            default_base_url="https://api.suno.ai/v1",
-            description="Suno AI - full song generation with lyrics and vocals",
-            popular_models=["chirp-v3", "chirp-v3.5"]
-        ),
+        {
+            "provider": ProviderType.ELEVENLABS,
+            "name": "elevenlabs",
+            "display_name": "ElevenLabs",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.elevenlabs.io/v1",
+            "description": "Premium text-to-speech with voice cloning and multilingual support",
+            "popular_models": ["eleven_multilingual_v2", "eleven_turbo_v2", "eleven_flash_v2"]
+        },
+        {
+            "provider": ProviderType.OPENAI_TTS,
+            "name": "openai_tts",
+            "display_name": "OpenAI TTS",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.openai.com/v1",
+            "description": "OpenAI's text-to-speech models with multiple voices",
+            "popular_models": ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]
+        },
+        {
+            "provider": ProviderType.KOKORO,
+            "name": "kokoro",
+            "display_name": "Kokoro TTS",
+            "requires_api_key": False,
+            "requires_base_url": True,
+            "default_base_url": "http://localhost:8880",
+            "description": "Lightweight local TTS with 82M parameters - fast and efficient",
+            "popular_models": ["kokoro-v0.19", "kokoro-v1.0"]
+        },
+        {
+            "provider": ProviderType.EDGE_TTS,
+            "name": "edge_tts",
+            "display_name": "Microsoft Edge TTS",
+            "requires_api_key": False,
+            "requires_base_url": False,
+            "default_base_url": None,
+            "description": "Free Microsoft Edge neural voices - 400+ voices across 140+ locales",
+            "popular_models": ["en-US-AriaNeural", "en-US-GuyNeural", "zh-CN-XiaoxiaoNeural"]
+        },
+        {
+            "provider": ProviderType.MUSICGEN,
+            "name": "musicgen",
+            "display_name": "MusicGen",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api-inference.huggingface.co/models/facebook/musicgen-large",
+            "description": "Facebook's MusicGen - text-to-music generation",
+            "popular_models": ["musicgen-large", "musicgen-medium", "musicgen-small", "musicgen-melody"]
+        },
+        {
+            "provider": ProviderType.SUNO,
+            "name": "suno",
+            "display_name": "Suno AI",
+            "requires_api_key": True,
+            "requires_base_url": False,
+            "default_base_url": "https://api.suno.ai/v1",
+            "description": "Suno AI - full song generation with lyrics and vocals",
+            "popular_models": ["chirp-v3", "chirp-v3.5"]
+        },
     ]
+
+    # Build ProviderInfo objects with capability information
+    providers = []
+    for meta in provider_metadata:
+        provider_type = meta["provider"]
+        capabilities = get_provider_capabilities(provider_type)
+
+        providers.append(ProviderInfo(
+            id=provider_type.value,
+            name=meta["name"],
+            display_name=meta["display_name"],
+            requires_api_key=meta["requires_api_key"],
+            requires_base_url=meta["requires_base_url"],
+            default_base_url=meta["default_base_url"],
+            description=meta["description"],
+            popular_models=meta["popular_models"],
+            modalities=capabilities["modalities"],
+            supports_text=capabilities["supports_text"],
+            supports_video=capabilities["supports_video"],
+            supports_audio=capabilities["supports_audio"],
+        ))
+
     return providers
 
 
@@ -885,6 +987,88 @@ async def test_config(
         model      = result.get("model"),
         tokens     = result.get("tokens"),
         error      = result.get("error"),
+    )
+
+
+@router.post(
+    "/providers/test-credentials",
+    response_model=TestResult,
+    summary="Test Provider Credentials",
+    description="Test provider credentials without creating a configuration. Useful during provider setup flow.",
+    responses=build_responses(None),
+)
+async def test_provider_credentials(
+    request: TestProviderCredentialsRequest,
+):
+    """Test provider credentials without creating a config."""
+    from backend.services.model_provider import ModelService
+    from backend.models.entities.user_config import ProviderType
+
+    result = await ModelService.test_provider_credentials(
+        provider=request.provider,
+        api_key=request.api_key,
+        base_url=request.api_base_url,
+        local_server_url=request.local_server_url,
+    )
+    return TestResult(
+        success=result.get("success", False),
+        message=result.get("message", result.get("error", "Unknown error")),
+        latency_ms=result.get("latency_ms"),
+        model=result.get("model"),
+        tokens=result.get("tokens"),
+        error=result.get("error"),
+    )
+
+
+@router.post(
+    "/providers/validate-config",
+    response_model=ProviderValidationResponse,
+    summary="Validate Provider Configuration",
+    description="Comprehensively validate a provider configuration including credentials, models, and pricing.",
+    responses=build_responses(None),
+)
+async def validate_provider_config(
+    request: ValidateProviderConfigRequest,
+):
+    """Validate provider configuration comprehensively."""
+    from backend.services.model_provider import ModelService
+    from backend.models.entities.user_config import ProviderType
+
+    result = await ModelService.validate_provider_config(
+        provider=request.provider,
+        api_key=request.api_key,
+        base_url=request.api_base_url,
+        local_server_url=request.local_server_url,
+        default_model=request.default_model,
+    )
+
+    # Convert pricing format
+    pricing = {}
+    for model_id, price_info in result.get("pricing", {}).items():
+        if price_info:
+            pricing[model_id] = {
+                "input_per_1m": price_info[0],
+                "output_per_1m": price_info[1],
+            }
+        else:
+            pricing[model_id] = None
+
+    return ProviderValidationResponse(
+        valid=result.get("valid", False),
+        credential_test=TestResult(
+            success=result.get("credential_test", {}).get("success", False),
+            message=result.get("credential_test", {}).get("message", result.get("credential_test", {}).get("error", "Unknown error")),
+            latency_ms=result.get("credential_test", {}).get("latency_ms"),
+            model=result.get("credential_test", {}).get("model"),
+            tokens=result.get("credential_test", {}).get("tokens"),
+            error=result.get("credential_test", {}).get("error"),
+        ),
+        models=result.get("models", []),
+        pricing=pricing,
+        modalities=result.get("modalities", []),
+        supports_text=result.get("supports_text", False),
+        supports_video=result.get("supports_video", False),
+        supports_audio=result.get("supports_audio", False),
     )
 
 

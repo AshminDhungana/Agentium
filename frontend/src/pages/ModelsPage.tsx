@@ -4,7 +4,7 @@
  * AI Model Configurations page.
  */
 
-import React, { useState, useCallback, Component } from 'react';
+import React, { useState, useCallback, Component, useMemo } from 'react';
 import {
     Plus,
     AlertCircle,
@@ -14,6 +14,10 @@ import {
     Activity,
     Settings,
     RefreshCw,
+    Filter,
+    FileText,
+    Video,
+    Mic2,
 } from 'lucide-react';
 
 import { ModelConfigForm } from '@/components/models/ModelConfigForm';
@@ -23,6 +27,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useModelConfigs } from '@/hooks/useModelConfigs';
 import { formatTokenCount } from '@/utils/time';
 import { useWebSocketStore } from '@/store/websocketStore';
+import { getProviderMeta } from '@/constants/providerMeta';
 
 // ─── Error Boundary ───────────────────────────────────────────────────────────
 //
@@ -121,6 +126,7 @@ const SummaryCard: React.FC<{
 const ModelsPageInner: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
     const [editingConfig, setEditingConfig] = useState<import('@/types').ModelConfig | null>(null);
+    const [modalityFilter, setModalityFilter] = useState<'all' | 'text' | 'video' | 'audio'>('all');
 
     const {
         configs,
@@ -139,6 +145,38 @@ const ModelsPageInner: React.FC = () => {
         handleSave,
         setPendingDeleteId,
     } = useModelConfigs();
+
+    // Helper to get modality from provider
+    const getProviderModality = useCallback((provider: string): 'text' | 'video' | 'audio' | 'multi' => {
+        const id = provider.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        // Multi-modal providers
+        if (id.includes('replicate')) return 'multi';
+        if (id.includes('openai') && !id.includes('tts')) return 'multi'; // OpenAI supports text + audio
+
+        // Video providers
+        if (id.includes('luma') || id.includes('runway') || id.includes('kling') ||
+            id.includes('minimax') || id.includes('comfyui')) return 'video';
+
+        // Audio providers
+        if (id.includes('elevenlabs') || id.includes('tts') || id.includes('kokoro') ||
+            id.includes('edge') || id.includes('musicgen') || id.includes('suno')) return 'audio';
+
+        // Default text
+        return 'text';
+    }, []);
+
+    // Filter configs by modality
+    const filteredConfigs = useMemo(() => {
+        if (modalityFilter === 'all') return configs;
+        return configs.filter(config => {
+            const modality = getProviderModality(config.provider);
+            if (modalityFilter === 'text') {
+                return modality === 'text' || modality === 'multi';
+            }
+            return modality === modalityFilter;
+        });
+    }, [configs, modalityFilter, getProviderModality]);
 
     // Notify the WebSocket store when an API key is saved for the first time so
     // it can exit the silent "no API key yet" state and reconnect immediately —
@@ -251,6 +289,40 @@ const ModelsPageInner: React.FC = () => {
                     />
                 </div>
 
+                {/* ── Modality Filter Tabs ────────────────────────────────────── */}
+                <div className="mb-6 flex items-center gap-4 flex-wrap" role="group" aria-label="Filter by modality">
+                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+                        <Filter className="w-4 h-4" aria-hidden="true" />
+                        Filter by modality:
+                    </span>
+                    <div className="flex gap-2" role="radiogroup" aria-label="Modality filter">
+                        {[
+                            { value: 'all', label: 'All', icon: Server },
+                            { value: 'text', label: 'Text', icon: FileText },
+                            { value: 'video', label: 'Video', icon: Video },
+                            { value: 'audio', label: 'Audio', icon: Mic2 },
+                        ].map(({ value, label, icon: Icon }) => (
+                            <button
+                                key={value}
+                                onClick={() => setModalityFilter(value as 'all' | 'text' | 'video' | 'audio')}
+                                role="radio"
+                                aria-checked={modalityFilter === value}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-150 ${
+                                    modalityFilter === value
+                                        ? 'bg-blue-600 text-white shadow-sm'
+                                        : 'bg-white dark:bg-[#161b27] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#1e2535] hover:border-gray-300 dark:hover:border-[#2a3347] hover:bg-gray-50 dark:hover:bg-[#1e2535]'
+                                }`}
+                            >
+                                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    <span className="text-xs text-gray-500 dark:text-gray-500 ml-2">
+                        ({filteredConfigs.length} of {configs.length})
+                    </span>
+                </div>
+
                 {/* ── Error Banner ──────────────────────────────────────────── */}
                 {error && (
                     <div
@@ -277,27 +349,29 @@ const ModelsPageInner: React.FC = () => {
 
                 {/* ── Configs Grid ──────────────────────────────────────────── */}
                 {/* Show skeletons while refreshing (configs already in state) */}
-                {loading && configs.length > 0 ? (
+                {loading && filteredConfigs.length > 0 ? (
                     <div
                         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
                         aria-busy="true"
                         aria-label="Loading configurations"
                     >
-                        {Array.from({ length: configs.length || 3 }).map((_, i) => (
+                        {Array.from({ length: filteredConfigs.length || 3 }).map((_, i) => (
                             <ModelCardSkeleton key={i} />
                         ))}
                     </div>
-                ) : configs.length === 0 ? (
+                ) : filteredConfigs.length === 0 ? (
                     // Empty state
                     <div className="text-center py-20" role="status">
                         <div className="inline-flex items-center justify-center w-20 h-20 bg-white dark:bg-[#161b27] border border-gray-200 dark:border-[#1e2535] rounded-2xl mb-6 shadow-sm dark:shadow-[0_2px_16px_rgba(0,0,0,0.25)]">
                             <Settings className="w-9 h-9 text-gray-600 dark:text-gray-500" aria-hidden="true" />
                         </div>
                         <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                            No Configurations Yet
+                            {modalityFilter === 'all' ? 'No Configurations Yet' : `No ${modalityFilter.charAt(0).toUpperCase() + modalityFilter.slice(1)} Configurations`}
                         </h3>
                         <p className="text-gray-600 dark:text-gray-400 text-sm mb-8 max-w-md mx-auto">
-                            Get started by adding your first AI provider. Connect OpenAI, Claude, Gemini, Groq, or run models locally with Ollama.
+                            {modalityFilter === 'all'
+                                ? 'Get started by adding your first AI provider. Connect OpenAI, Claude, Gemini, Groq, or run models locally with Ollama.'
+                                : `No ${modalityFilter} providers configured. Add a ${modalityFilter} provider to get started.`}
                         </p>
                         <button
                             onClick={() => setShowForm(true)}
@@ -314,7 +388,7 @@ const ModelsPageInner: React.FC = () => {
                         role="list"
                         aria-label="Model configurations"
                     >
-                        {configs.map((config) => (
+                        {filteredConfigs.map((config) => (
                             <div key={config.id} role="listitem">
                                 <ModelCard
                                     config={config}

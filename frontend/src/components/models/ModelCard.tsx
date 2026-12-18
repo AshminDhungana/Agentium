@@ -25,6 +25,9 @@ import {
     XCircle,
     Clock,
     AlertTriangle,
+    FileText,
+    Video,
+    Mic2,
 } from 'lucide-react';
 import type { ModelConfig } from '@/types';
 import { getProviderMeta } from '@/constants/providerMeta';
@@ -108,6 +111,67 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     );
 };
 
+// ─── Modality Helper ───────────────────────────────────────────────────────────
+
+interface ModalityInfo {
+    type: 'text' | 'video' | 'audio';
+    icon: React.ReactNode;
+    label: string;
+    color: string;
+    bg: string;
+    border: string;
+}
+
+function getProviderModalities(provider: string): ModalityInfo[] {
+    const id = provider.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const modalities: ModalityInfo[] = [];
+
+    // Text modality
+    if (!id.includes('luma') && !id.includes('runway') && !id.includes('kling') &&
+        !id.includes('minimax') && !id.includes('comfyui') &&
+        !id.includes('elevenlabs') && !id.includes('tts') && !id.includes('kokoro') &&
+        !id.includes('edge') && !id.includes('musicgen') && !id.includes('suno') ||
+        id.includes('openai') || id.includes('replicate')) {
+        modalities.push({
+            type: 'text',
+            icon: <FileText className="w-3 h-3" />,
+            label: 'Text',
+            color: 'text-blue-700 dark:text-blue-400',
+            bg: 'bg-blue-100 dark:bg-blue-500/10',
+            border: 'border-blue-200 dark:border-blue-500/20',
+        });
+    }
+
+    // Video modality
+    if (id.includes('luma') || id.includes('runway') || id.includes('replicate') ||
+        id.includes('kling') || id.includes('minimax') || id.includes('comfyui')) {
+        modalities.push({
+            type: 'video',
+            icon: <Video className="w-3 h-3" />,
+            label: 'Video',
+            color: 'text-purple-700 dark:text-purple-400',
+            bg: 'bg-purple-100 dark:bg-purple-500/10',
+            border: 'border-purple-200 dark:border-purple-500/20',
+        });
+    }
+
+    // Audio modality
+    if (id.includes('elevenlabs') || id.includes('tts') || id.includes('kokoro') ||
+        id.includes('edge') || id.includes('musicgen') || id.includes('suno') ||
+        id.includes('openai') || id.includes('replicate')) {
+        modalities.push({
+            type: 'audio',
+            icon: <Mic2 className="w-3 h-3" />,
+            label: 'Audio',
+            color: 'text-emerald-700 dark:text-emerald-400',
+            bg: 'bg-emerald-100 dark:bg-emerald-500/10',
+            border: 'border-emerald-200 dark:border-emerald-500/20',
+        });
+    }
+
+    return modalities;
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export const ModelCard: React.FC<ModelCardProps> = React.memo(({
@@ -124,6 +188,7 @@ export const ModelCard: React.FC<ModelCardProps> = React.memo(({
     // FIX: pure lookup keyed only on config.provider — memoized so it doesn't
     // recompute (and rebuild any icon JSX) on every render of every card.
     const meta = useMemo(() => getProviderMeta(config.provider), [config.provider]);
+    const modalities = useMemo(() => getProviderModalities(config.provider), [config.provider]);
     const isTesting = activeAction === 'testing';
     const isDeleting = activeAction === 'deleting';
     const isFetching = activeAction === 'fetching';
@@ -184,6 +249,22 @@ export const ModelCard: React.FC<ModelCardProps> = React.memo(({
                         <StatusBadge status={config.status} />
                     </div>
                 </div>
+
+                {/* ── Modality badges ─────────────────────────────────────── */}
+                {modalities.length > 0 && (
+                    <div className="flex items-center gap-1.5 mb-3" role="group" aria-label="Supported modalities">
+                        {modalities.map((modality, idx) => (
+                            <span
+                                key={`${modality.type}-${idx}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full border ${modality.bg} ${modality.border} ${modality.color}`}
+                                title={modality.label}
+                            >
+                                {modality.icon}
+                                {modality.label}
+                            </span>
+                        ))}
+                    </div>
+                )}
 
                 {/* ── Config name ────────────────────────────────────────── */}
                 <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-4 truncate">

@@ -1,37 +1,122 @@
-# Agentium — Complete System Verification & Improvement Backlog
+# Agentium — Master Verification & Development Backlog
 
-> **Purpose**: Systematic part-by-part verification of every Agentium subsystem.
-> Work through each section sequentially. Mark items `[x]` when verified working,
-> `[/]` when in-progress, `[ ]` when not yet checked.
+> **Updated**: 2026-12-18 | **Single Source of Truth**: Unified backlog merging `TODO.md` and `TODOV2` (`TODOV2.md`, `TODOV2-11-channels.md`, `TODOV2-19-security.md`, `TODOV2-24-video-audio.md`, `TODOV2-index.json`) into one actionable document.
+> **Legend**: `[x]` Done · `[/]` In Progress · `[ ]` Ready / Open | **Priority**: `P0` Critical · `P1` High · `P2` Medium · `P3` Low | **Effort**: `S` (1–4h) · `M` (1–3d) · `L` (3–7d) · `XL` (2+ wks)
+
+<details>
+<summary>How to Use & Maintain This File</summary>
+
+1. **Start at the Queue**: Work from [Active & Remaining Work](#active--remaining-work-quick-jump) and [Active Roadmap & Critical Path](#active-roadmap--critical-path) instead of scanning all 24 sections.
+2. **Update Inline**: Flip `[ ]` → `[/]` → `[x]` on the task line, add a short verification/commit note if helpful, and update the counts in the **Overall Progress Dashboard** and **Section Navigation** table.
+3. **Conventions**: Task IDs follow `Section.Subsection.Task` (e.g. `24.3.2`). Cross-task dependencies use `Depends` / `Blocks`.
+
+</details>
 
 ---
 
-## Table of Contents
+## Overall Progress Dashboard
 
-1. [Infrastructure & Docker Compose](#1-infrastructure--docker-compose)
-2. [Authentication & User Management](#2-authentication--user-management)
-3. [Database & Migrations](#3-database--migrations)
-4. [API Gateway & Middleware](#4-api-gateway--middleware)
-5. [Model Provider & LLM Integration](#5-model-provider--llm-integration)
-6. [Agent System & Orchestration](#6-agent-system--orchestration)
-7. [Constitution & Governance](#7-constitution--governance)
-8. [Tool System](#8-tool-system)
-9. [Chat System & Context Management](#9-chat-system--context-management)
-10. [Task System & Scheduling](#10-task-system--scheduling)
-11. [Channels & Messaging Bridges](#11-channels--messaging-bridges)
-12. [Frontend — Pages & Components](#12-frontend--pages--components)
-13. [WebSocket & Real-Time Events](#13-websocket--real-time-events)
-14. [Monitoring, Logging & Audit](#14-monitoring-logging--audit)
-15. [Voice System](#15-voice-system)
-16. [Federation & Multi-Instance](#16-federation--multi-instance)
-17. [MCP Tools & Marketplace](#17-mcp-tools--marketplace)
-18. [Workflows & Automation](#18-workflows--automation)
-19. [Security & Safety](#19-security--safety)
-20. [Celery Workers & Background Tasks](#20-celery-workers--background-tasks)
-21. [Production Readiness](#21-production-readiness)
-22. [Log & Audit Verification](#22-log--audit-verification)
-23. [Dependency Updates](#23-dependency-updates)
-24. [Autonomous Video & Audio Generation System](#24-autonomous-video--audio-generation-system)
+```
+███████████████████████████████████████████████████████████████░░░░░░░  91.0%
+Leaf Tasks:  558 total | 508 done | 4 in progress (+ 9.1 test infra) | 46 ready
+Sections:    22/24 complete (minor polish in 8.2.14, 9.1) | 1 partial (19) | 1 active (24)
+```
+
+### Active & Remaining Work (Quick Jump)
+
+| Area | Focus | Status | Remaining | Priority | Owner |
+|------|-------|--------|-----------|----------|-------|
+| [8.2.14](#8-tool-system) | `http_api_tool.py` unit test `aiohttp` mocking | `[/]` In Progress | 1 | P2 (S) | @backend |
+| [9.1](#9-chat-system--context-management) | Chat API test infrastructure cleanup | `[/]` In Progress | — | P1 (S) | @backend |
+| [19.4](#19-security--safety) | Agent Tiering & Access Control (`19.4.1`–`19.4.3`) | `[ ]` Ready | 3 | **P0** (L) | @security, @backend |
+| [19.5](#19-security--safety) | Input Validation & Sanitization (`19.5.1`–`19.5.4`) | `[ ]` Ready | 4 | **P0** (M) | @security, @backend |
+| [24.1](#24-autonomous-video--audio-generation-system) | Video & Audio Provider Infrastructure | `[/]` In Progress | 3 `[/]` (2 `[x]`) | **P0** (L) | @backend, @frontend |
+| [24.2–24.9](#24-autonomous-video--audio-generation-system) | Video/Audio Pipeline, Studio UI & E2E Tests | `[ ]` Ready | 39 | **P0–P2** (XL) | @video-team |
+
+---
+
+## Section Navigation
+
+| # | Section | Status | Done / Total | Priority | Owner |
+|---|---------|--------|--------------|----------|-------|
+| 01 | [Infrastructure & Docker Compose](#1-infrastructure--docker-compose) | ✅ Done | 34 / 34 | — | @infra |
+| 02 | [Authentication & User Management](#2-authentication--user-management) | ✅ Done | 24 / 24 | — | @backend |
+| 03 | [Database & Migrations](#3-database--migrations) | ✅ Done | 21 / 21 | — | @backend |
+| 04 | [API Gateway & Middleware](#4-api-gateway--middleware) | ✅ Done | 24 / 24 | — | @backend |
+| 05 | [Model Provider & LLM Integration](#5-model-provider--llm-integration) | ✅ Done | 23 / 23 | — | @backend |
+| 06 | [Agent System & Orchestration](#6-agent-system--orchestration) | ✅ Done | 24 / 24 | — | @backend, @agents |
+| 07 | [Constitution & Governance](#7-constitution--governance) | ✅ Done | 18 / 18 | — | @backend |
+| 08 | [Tool System](#8-tool-system) | 🟡 Polish | 40 / 41 (1 `[/]`) | P2 | @backend |
+| 09 | [Chat System & Context Management](#9-chat-system--context-management) | 🟡 Polish | 20 / 20 (`9.1` `[/]`) | P1 | @backend |
+| 10 | [Task System & Scheduling](#10-task-system--scheduling) | ✅ Done | 23 / 23 | — | @backend |
+| 11 | [Channels & Messaging Bridges](#11-channels--messaging-bridges) | ✅ Done | 22 / 22 | — | @backend, @frontend |
+| 12 | [Frontend — Pages & Components](#12-frontend--pages--components) | ✅ Done | 35 / 35 | — | @frontend |
+| 13 | [WebSocket & Real-Time Events](#13-websocket--real-time-events) | ✅ Done | 20 / 20 | — | @backend, @frontend |
+| 14 | [Monitoring, Logging & Audit](#14-monitoring-logging--audit) | ✅ Done | 27 / 27 | — | @backend |
+| 15 | [Voice System](#15-voice-system) | ✅ Done | 18 / 18 | — | @backend, @voice |
+| 16 | [Federation & Multi-Instance](#16-federation--multi-instance) | ✅ Done | 10 / 10 | — | @backend |
+| 17 | [MCP Tools & Marketplace](#17-mcp-tools--marketplace) | ✅ Done | 10 / 10 | — | @backend |
+| 18 | [Workflows & Automation](#18-workflows--automation) | ✅ Done | 13 / 13 | — | @backend |
+| 19 | [Security & Safety](#19-security--safety) | 🟠 Partial | 19 / 26 (73%) | **P0** | @security, @backend |
+| 20 | [Celery Workers & Background Tasks](#20-celery-workers--background-tasks) | ✅ Done | 41 / 41 | — | @backend |
+| 21 | [Production Readiness](#21-production-readiness) | ✅ Done | 21 / 21 | — | @backend, @infra |
+| 22 | [Log & Audit Verification](#22-log--audit-verification) | ✅ Done | 11 / 11 | — | @backend |
+| 23 | [Dependency Updates](#23-dependency-updates) | ✅ Done | 8 / 8 | — | @backend, @frontend |
+| **24** | [**Autonomous Video & Audio Generation**](#24-autonomous-video--audio-generation-system) | **🟡 In Progress** | **2 / 44 (3 `[/]`)** | **P0** | **@video-team** |
+
+---
+
+## Active Roadmap & Critical Path
+
+### 1. Immediate P0 Security Blockers ([Section 19.4–19.5](#19-security--safety))
+
+| Task | Title | Priority | Effort | Status | Depends On | Blocks | Owner |
+|------|-------|----------|--------|--------|------------|--------|-------|
+| `19.4.1` | Tier-based permissions enforced (`tool_registry.py`, delegation TTL) | P0 | L | ready | `6.1`, `8.1` | `21.2.4` | @security, @backend |
+| `19.4.2` | Task agent → council escalation path validation (`task_executor.py`) | P0 | M | ready | `6.2`, `10.2` | `21.2.4` | @security, @backend |
+| `19.4.3` | RBAC roles → API endpoint permission matrix | P0 | M | ready | `2.4`, `4.3` | `21.2.4` | @security, @backend |
+| `19.5.1` | `InputSanitizationMiddleware` XSS stripping & bypass tests | P0 | M | ready | `4.3` | `21.2.2` | @security, @backend |
+| `19.5.2` | SQL injection blocking (parameterized queries audit) | P0 | M | ready | `3.1`, `4.3` | `21.2.2` | @security, @backend |
+| `19.5.3` | Path traversal prevention (workspace resolution, symlink checks) | P0 | M | ready | `8.4`, `1.4` | `21.2.2` | @security, @backend |
+| `19.5.4` | `PayloadSizeLimitMiddleware` configurable limit & 413 response | P0 | S | ready | `4.3` | `21.2.2` | @security, @backend |
+
+### 2. Section 24 Sprint Plan & Dependency Graph
+
+> **Critical Path**: `24.1 → 24.2 → 24.3 → (24.4, 24.5) → 24.6 → 24.7 → 24.8 → 24.9`
+
+| Sprint | Focus | Tasks | Effort | Status | Target |
+|--------|-------|-------|--------|--------|--------|
+| `24.1` | Provider Infrastructure | 5 (`2 [x]`, `3 [/]`) | L | 🟡 In Progress | Week 1–2 |
+| `24.2` | Chat Intent Detection & Model Gate | 4 | M | 🟢 Ready | Week 2–3 |
+| `24.3` | Director Agent & Storyboard | 4 | XL | 🟢 Ready | Week 3–5 |
+| `24.4` | Audio Synthesis Pipeline | 5 | L | 🟢 Ready | Week 4–6 |
+| `24.5` | Multi-Scene Video Generation | 6 | XL | 🟢 Ready | Week 5–8 |
+| `24.6` | Video Editing & Rendering (FFmpeg) | 5 | L | 🟢 Ready | Week 7–9 |
+| `24.7` | File Storage & Artifacts | 3 | M | 🟢 Ready | Week 8–9 |
+| `24.8` | Frontend Studio & Chat Dock | 7 | XL | 🟢 Ready | Week 6–10 |
+| `24.9` | Testing & Verification | 5 | L | 🟢 Ready | Week 9–11 |
+
+```mermaid
+graph LR
+    S5[5: Model Provider] --> S24_1[24.1: Providers]
+    S6[6: Agent System] --> S24_3[24.3: Director]
+    S9[9: Chat] --> S24_2[24.2: Intent & Gate]
+    S12[12: Frontend] --> S24_8[24.8: Studio UI]
+    S13[13: WebSocket] --> S24_3 & S24_8
+    S15[15: Voice] --> S24_4[24.4: Audio]
+    S20[20: Celery] --> S24_5[24.5: Video Gen]
+
+    S24_1 --> S24_2
+    S24_1 --> S24_4[24.4: Audio]
+    S24_1 --> S24_5
+    S24_2 --> S24_3
+    S24_3 --> S24_4 & S24_5 & S24_8
+    S24_4 --> S24_6[24.6: FFmpeg Edit]
+    S24_5 --> S24_6 & S24_8
+    S24_6 --> S24_7[24.7: Storage] & S24_8
+    S24_7 --> S24_8
+    S24_8 --> S24_9[24.9: E2E Tests]
+```
 
 ---
 
@@ -480,15 +565,16 @@
 
 ## 11. Channels & Messaging Bridges
 
+> **Status**: ✅ Complete (`22/22`, 100%) | **Owner**: `@backend`, `@frontend` | **Depends on**: Sections 1, 4, 13, 20
 > **Files**: `backend/services/channel_manager.py`, `backend/services/channels/`, `backend/api/routes/channels.py`, `bridges/whatsapp/`, `frontend/src/pages/ChannelsPage.tsx`, `frontend/src/services/channelMessages.ts`, `frontend/src/services/channelMetrics.ts`
 
-- [ ] **11.1 — Channel Management**
+- [x] **11.1 — Channel Management** *(Verified: commit `cc4b8305`)*
   - [x] 11.1.1 — `GET /api/v1/channels` lists all configured channels
   - [x] 11.1.2 — Channel creation (connect new bridge) works for each type
   - [x] 11.1.3 — Channel health status reflects actual connectivity
   - [x] 11.1.4 — `ChannelsPage.tsx` shows channels with health indicators
 
-- [ ] **11.2 — WhatsApp Bridge**
+- [x] **11.2 — WhatsApp Bridge**
   - [x] 11.2.1 — QR code pairing flow works end-to-end
   - [x] 11.2.2 — Incoming WhatsApp messages are received and processed
   - [x] 11.2.3 — Agent responses are sent back via WhatsApp
@@ -872,47 +958,78 @@
 
 ## 19. Security & Safety
 
+> **Status**: 🟠 Partial (19/26 tasks done — `19.4` & `19.5` remaining, all P0) | **Owner**: `@security`, `@backend`
+> **Depends on**: Sections 2 (Auth), 3 (Database), 4 (API Gateway), 6 (Agent System), 8 (Tool System), 17 (MCP) | **Blocks**: Section 21.2 (Production Safety)
 > **Files**: `backend/core/security/`, `backend/core/security_checks.py`, `backend/core/security_middleware.py`, `backend/core/constitutional_guard.py`, `backend/core/uncertainty_detector.py`, `backend/core/response_validator.py`, `backend/services/rbac_service.py`
 
-- [x] **19.1 — Constitutional Guard & Ethos Enforcement**
+<details>
+<summary>Section 19 Subsection Breakdown (19/26 done — 73%)</summary>
+
+| Subsection | Total | Done | Remaining | % Complete |
+|------------|-------|------|-----------|------------|
+| 19.1 Constitutional Guard & Ethos Enforcement | 4 | 4 | 0 | 100% |
+| 19.2 Prompt Injection Resistance | 4 | 4 | 0 | 100% |
+| 19.3 PII Scrubbing & Session Isolation | 4 | 4 | 0 | 100% |
+| **19.4 Agent Tiering & Access Control** | **3** | **0** | **3** | **0%** |
+| **19.5 Input Validation & Sanitization** | **4** | **0** | **4** | **0%** |
+| 19.6 Execution Safety | 4 | 4 | 0 | 100% |
+| 19.7 Uncertainty Detection | 3 | 3 | 0 | 100% |
+| **TOTAL** | **26** | **19** | **7** | **73%** |
+
+</details>
+
+- [x] **19.1 — Constitutional Guard & Ethos Enforcement** *(Verified `21.2.1` — 8 test suites, 66 passed, 1 skipped)*
   - [x] 19.1.1 — Constitutional guardrails block prohibited actions
   - [x] 19.1.2 — Ethos enforcement adapts agent behavior
   - [x] 19.1.3 — Amendment service correctly modifies active rules
   - [x] 19.1.4 — Constitution persona guides communication style
 
-- [x] **19.2 — Prompt Injection Resistance**
+- [x] **19.2 — Prompt Injection Resistance** *(Verified `21.2.2` — 36 tests passing, 7 injection categories)*
   - [x] 19.2.1 — User-uploaded documents are sanitized (`file_processor.py` PDF + context builder sanitization, `files.py` upload route raw text/code sanitization)
   - [x] 19.2.2 — External search results are sanitized (`knowledge_assist.py` `_synthesize_web_doc` + `_format_context` ChromaDB retrieval sanitization)
   - [x] 19.2.3 — Tool output injection is prevented (`tool_runner.py` deep recursive dict sanitization via `sanitize_dict` + tool exception/error sanitization)
   - [x] 19.2.4 — System prompt cannot be overridden by user input (`model_provider.py` sandwich defense boundaries, `chat_service.py` detection & untrusted data framing, `agents.py` override guard, `response_guard.py` leakage redaction)
 
-- [x] **19.3 — PII Scrubbing & Session Isolation**
-	  - [x] 19.3.1 — PII detection identifies names, emails, phone numbers, SSNs
-	  - [x] 19.3.2 — PII is redacted from agent responses and logs
-	  - [x] 19.3.3 — User session data is isolated (no cross-session leakage)
-	  - [x] 19.3.4 — Credential data is never logged in plain text
+- [x] **19.3 — PII Scrubbing & Session Isolation** *(Verified `21.2.3` — 40 tests passing, 9 PII types, 5 redaction modes, zero cross-session leaks)*
+  - [x] 19.3.1 — PII detection identifies names, emails, phone numbers, SSNs
+  - [x] 19.3.2 — PII is redacted from agent responses and logs
+  - [x] 19.3.3 — User session data is isolated (no cross-session leakage)
+  - [x] 19.3.4 — Credential data is never logged in plain text
 
-- [ ] **19.4 — Agent Tiering & Access Control**
-  - [ ] 19.4.1 — Tier-based permissions are enforced (tools, actions per agent tier)
-  - [ ] 19.4.2 — Task agents cannot escalate to council without proper flow
-  - [ ] 19.4.3 — RBAC roles map correctly to API endpoint access
+- [ ] **19.4 — Agent Tiering & Access Control** *(Sprint `19.4` · P0 · Effort: L · `@security`, `@backend`)*
+  - [ ] **19.4.1** `[P0 · L]` — Tier-based permissions are enforced (tools, actions per agent tier) — *`tool_registry.py` tier checks; delegation TTL expiry* *(Depends: `6.1`, `8.1` | Blocks: `21.2.4`)*
+  - [ ] **19.4.2** `[P0 · M]` — Task agents cannot escalate to council without proper flow — *Escalation path validation in `task_executor.py`* *(Depends: `6.2`, `10.2` | Blocks: `21.2.4`)*
+  - [ ] **19.4.3** `[P0 · M]` — RBAC roles map correctly to API endpoint access — *Endpoint-level permission matrix* *(Depends: `2.4`, `4.3` | Blocks: `21.2.4`)*
 
-- [ ] **19.5 — Input Validation & Sanitization**
-  - [ ] 19.5.1 — `InputSanitizationMiddleware` strips XSS payloads
-  - [ ] 19.5.2 — SQL injection attempts are blocked
-  - [ ] 19.5.3 — Path traversal in file operations is prevented
-  - [ ] 19.5.4 — `PayloadSizeLimitMiddleware` rejects oversized requests
+- [ ] **19.5 — Input Validation & Sanitization** *(Sprint `19.5` · P0 · Effort: M · `@security`, `@backend`)*
+  - [ ] **19.5.1** `[P0 · M]` — `InputSanitizationMiddleware` strips XSS payloads — *Verify middleware order; test bypasses* *(Depends: `4.3` | Blocks: `21.2.2`)*
+  - [ ] **19.5.2** `[P0 · M]` — SQL injection attempts are blocked — *Parameterized queries only; no raw SQL* *(Depends: `3.1`, `4.3` | Blocks: `21.2.2`)*
+  - [ ] **19.5.3** `[P0 · M]` — Path traversal in file operations is prevented — *Workspace path resolution; symlink checks* *(Depends: `8.4`, `1.4` | Blocks: `21.2.2`)*
+  - [ ] **19.5.4** `[P0 · S]` — `PayloadSizeLimitMiddleware` rejects oversized requests — *Configurable limit; `413` response* *(Depends: `4.3` | Blocks: `21.2.2`)*
 
-- [x] **19.6 — Execution Safety**
+- [x] **19.6 — Execution Safety** *(Verified `8.4.1`–`8.4.4`, `21.2.4`)*
   - [x] 19.6.1 — `execution_guard.py` blocks dangerous shell commands (see 8.4.1)
   - [x] 19.6.2 — Code execution runs in sandboxed environment (see 8.4.4)
   - [x] 19.6.3 — File system access is restricted to workspace (sandbox read-only rootfs; only /tmp and /workspace writable via tmpfs/volumes)
   - [x] 19.6.4 — Network access from sandboxed code is controlled (default `network_mode="none"`; opt-in bridge with egress deny-list CIDRs recorded as labels: 169.254.169.254/32, 169.254.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128, fc00::/7)
 
-- [x] **19.7 — Uncertainty Detection**
+- [x] **19.7 — Uncertainty Detection** *(Verified `9.4`, `21.1.5` — 6 triggers, Task→Lead→Council→Head→Sovereign escalation, `MAX_CLARIFICATION_ROUNDS=2`)*
   - [x] 19.7.1 — `uncertainty_detector.py` identifies low-confidence responses (6 triggers: tool_error, empty_result, missing_expected_fields, hallucinated_tool, conflicting_results, all_tools_failed)
   - [x] 19.7.2 — Agent requests clarification instead of hallucinating (ClarificationHandler with Task→Lead→Council→Head→Sovereign escalation, MAX_CLARIFICATION_ROUNDS=2)
   - [x] 19.7.3 — `response_validator.py` checks output against schema
+
+```mermaid
+graph TD
+    S2[2: Auth] --> S19_4[19.4: Tiering & RBAC]
+    S3[3: Database] --> S19_5[19.5: Input Validation]
+    S4[4: API Gateway] --> S19_4 & S19_5
+    S6[6: Agent System] --> S19_4
+    S8[8: Tool System] --> S19_4 & S19_5
+    S17[17: MCP] --> S19_4
+
+    S19_4 --> S21_2[21.2: Production Safety]
+    S19_5 --> S21_2
+```
 
 ---
 
@@ -1058,3 +1175,107 @@
 
 ---
 
+## 24. Autonomous Video & Audio Generation System
+
+> **Status**: 🟡 In Progress (`2/44` done, `3/44` in progress, `39/44` ready) | **Owner**: `@video-team`
+> **Depends on**: Sections 5 (Model Provider), 6 (Agent System), 9 (Chat), 12 (Frontend), 13 (WebSocket), 15 (Voice), 20 (Celery)
+> **Files**: `backend/models/entities/user_config.py`, `backend/services/model_provider.py`, `backend/services/video_service.py`, `backend/services/video_editor_service.py`, `backend/services/video_director_service.py`, `backend/services/chat_service.py`, `backend/api/routes/video_routes.py`, `backend/api/routes/models.py`, `backend/api/routes/chat.py`, `backend/api/routes/websocket.py`, `backend/tools/_workspace.py`, `frontend/src/pages/ModelsPage.tsx`, `frontend/src/pages/VideoStudioPage.tsx`, `frontend/src/components/models/ModelConfigForm.tsx`, `frontend/src/components/studio/`, `frontend/src/components/chat/VideoGenerationCard.tsx`, `frontend/src/components/chat/VideoPlayerCard.tsx`, `frontend/src/components/layout/navConfig.ts`, `frontend/src/App.tsx`, `frontend/src/services/videoApi.ts`
+
+<details>
+<summary>Section 24 Subsection Breakdown & Internal Dependency Graph (44 tasks across 9 sprints)</summary>
+
+| Subsection | Total | Done | In Progress | Ready | % Done |
+|------------|-------|------|-------------|-------|--------|
+| 24.1 Model Provider Infrastructure | 5 | 2 | 3 | 0 | 40% |
+| 24.2 Chat Intent Detection & Model Gate | 4 | 0 | 0 | 4 | 0% |
+| 24.3 Video Director Agent & Storyboard | 4 | 0 | 0 | 4 | 0% |
+| 24.4 Audio Synthesis Pipeline | 5 | 0 | 0 | 5 | 0% |
+| 24.5 Multi-Scene Video Generation | 6 | 0 | 0 | 6 | 0% |
+| 24.6 Video Editing & Rendering (FFmpeg) | 5 | 0 | 0 | 5 | 0% |
+| 24.7 File Storage & Artifact Management | 3 | 0 | 0 | 3 | 0% |
+| 24.8 Frontend: Visual Canvas & Chat Dock | 7 | 0 | 0 | 7 | 0% |
+| 24.9 End-to-End Orchestration & Tests | 5 | 0 | 0 | 5 | 0% |
+| **TOTAL** | **44** | **2** | **3** | **39** | **5%** |
+
+```mermaid
+graph TD
+    24.1 --> 24.2 & 24.4 & 24.5
+    24.2 --> 24.3
+    24.3 --> 24.4 & 24.5 & 24.8.2 & 24.8.6
+    24.4 --> 24.6
+    24.5 --> 24.6 & 24.8.4
+    24.6 --> 24.7
+    24.7 --> 24.8.7
+    24.3.4 --> 24.8.2 & 24.8.6
+    24.6.5 --> 24.8.2
+    24.7.3 --> 24.8.7
+    24.8 --> 24.9
+```
+
+</details>
+
+- [/] **24.1 — Video & Audio Model Provider Infrastructure** *(Sprint `24.1` · P0 · Effort: L · Depends: `5.1`, `5.2` | Blocks: `24.2`, `24.4`, `24.5`)*
+  - [x] **24.1.1** `[P0 · M · @backend]` — Provider schema extension: Add video generation provider types (`LUMA`, `RUNWAY`, `REPLICATE`, `KLING`, `MINIMAX`, `COMFYUI_LOCAL`) to `UserModelConfig` and `ProviderType` — *Enum in `user_config.py`, Alembic migration `modality` column; commit `3e179872`* *(Depends: `5.1` | Blocks: `24.2`, `24.5`)*
+  - [x] **24.1.2** `[P0 · M · @backend]` — Audio provider schema extension: Add voiceover/audio and music models (`ELEVENLABS`, `OPENAI_TTS`, `KOKORO`, `EDGE_TTS`, `MUSICGEN`, `SUNO`) to `UserModelConfig` — *Separate modality tag `audio`; commit `5fa442fb`* *(Depends: `5.1` | Blocks: `24.4`)*
+  - [/] **24.1.3** `[P0 · S · @backend]` — Model capability detection: Add modality tags (`text`, `vision`, `video`, `audio`) and `user_has_video_audio_models(user_id)` helper — *In working tree (`test_provider_capabilities.py`)* *(Depends: `5.1`, `5.2` | Blocks: `24.2`)*
+  - [/] **24.1.4** `[P1 · L · @backend]` — Provider credential validation, test generation endpoints, and cost tracking per generation minute — *New endpoints `/test-video`, `/test-audio`; in working tree (`test_provider_credential_validation.py`)* *(Depends: `5.1`, `5.4` | Blocks: `24.2`, `24.4`, `24.5`)*
+  - [/] **24.1.5** `[P1 · M · @frontend]` — `ModelsPage.tsx` and `ModelConfigForm.tsx` updates: Tabs, filters, and presets for configuring Video and Audio generation providers — *UI parity with existing LLM config; in working tree* *(Depends: `12.1`, `24.1.1`, `24.1.2`)*
+
+- [ ] **24.2 — Chat Intent Detection & Model Verification Gate** *(Sprint `24.2` · P0 · Effort: M · Depends: `9.1`, `24.1.3` | Blocks: `24.3`, `24.8.7`)*
+  - [ ] **24.2.1** `[P0 · M · @backend]` — Media intent detection in `ChatService`: Parse incoming chat messages and attachments for video/audio creation intent — *Keywords, file types, explicit commands* *(Depends: `9.1` | Blocks: `24.3`)*
+  - [ ] **24.2.2** `[P0 · S · @backend]` — Model pre-check gate: Automatically verify that active video and audio models are configured before spawning tasks — *Fail-fast with actionable guidance* *(Depends: `24.1.3` | Blocks: `24.3`)*
+  - [ ] **24.2.3** `[P0 · S · @frontend]` — Missing-model guidance card: Return actionable instructions and direct link/action card to `/models` if required models are absent — *Reusable `ModelGuidanceCard` component* *(Depends: `24.1.5`, `24.2.2`)*
+  - [ ] **24.2.4** `[P1 · M · @backend]` — Asset attachment ingestion: Extract and validate user-uploaded reference images, video clips, and script texts from chat turns — *Max file sizes, format validation* *(Depends: `9.1`, `9.3.4` | Blocks: `24.3`, `24.5`)*
+
+- [ ] **24.3 — Video Director Task Agent & Storyboard Decomposition Engine** *(Sprint `24.3` · P0 · Effort: XL · Depends: `6.1`, `6.2`, `24.2` | Blocks: `24.4`, `24.5`, `24.8.2`, `24.8.6`)*
+  - [ ] **24.3.1** `[P0 · L · @backend, @agents]` — Spawning and registration of dedicated `VideoDirectorAgent` (3xxxx tier) off the chat critical path — *New agent tier; async spawn via Celery* *(Depends: `6.1`, `6.2` | Blocks: `24.3.2`)*
+  - [ ] **24.3.2** `[P0 · XL · @backend, @agents]` — Storyboard decomposition engine: Break down user prompt, script, and assets into multi-scene graph of 4s–15s clips — *LLM-powered scene planning* *(Depends: `24.3.1` | Blocks: `24.3.3`, `24.5`)*
+  - [ ] **24.3.3** `[P0 · M · @backend, @agents]` — Structured scene schema: Scene order, visual prompt, start/end frame references, camera motion, narration text, tone, and transitions — *JSON schema in `video_schema.py`* *(Depends: `24.3.2` | Blocks: `24.5`, `24.8.2`)*
+  - [ ] **24.3.4** `[P1 · L · @backend, @frontend]` — Bi-directional state synchronization: Task agent emits JSON graph state updating the visual studio canvas in real time — *WebSocket `video_storyboard_update` event* *(Depends: `13.1`, `24.3.3` | Blocks: `24.8.2`, `24.8.6`)*
+
+- [ ] **24.4 — Autonomous Audio Synthesis Pipeline (Voiceover, BGM & SFX)** *(Sprint `24.4` · P1 · Effort: L · Depends: `5.2`, `15.2`, `24.1.2`, `24.3.3` | Blocks: `24.6`)*
+  - [ ] **24.4.1** `[P1 · M · @backend, @audio]` — Scene voiceover narration synthesis using configured TTS (OpenAI TTS / ElevenLabs / Kokoro / Edge-TTS) — *Per-scene voice selection* *(Depends: `15.2`, `24.1.2` | Blocks: `24.4.2`, `24.6`)*
+  - [ ] **24.4.2** `[P1 · M · @backend, @audio]` — Precise scene audio duration measurement to lock and synchronize video clip timings — *FFprobe / `pydub` for duration* *(Depends: `24.4.1` | Blocks: `24.5`, `24.6`)*
+  - [ ] **24.4.3** `[P2 · M · @backend, @audio]` — Background music (BGM) generation or ambient audio selection matching video mood and pacing — *MUSICGEN / SUNO / licensed library* *(Depends: `24.1.2` | Blocks: `24.4.5`)*
+  - [ ] **24.4.4** `[P2 · M · @backend, @audio]` — Sound effect (SFX) cue synthesis and placement at key visual action timestamps — *Timestamp alignment from scene schema* *(Depends: `24.1.2`, `24.3.3` | Blocks: `24.4.5`)*
+  - [ ] **24.4.5** `[P1 · L · @backend, @audio]` — Multi-track audio assembly with automatic audio ducking (attenuating BGM by -14dB during voiceover narration) — *FFmpeg `sidechaincompress` filter* *(Depends: `24.4.1`–`24.4.4` | Blocks: `24.6`)*
+
+- [ ] **24.5 — Multi-Scene Video Clip Generation (AI Video up to 15s/clip)** *(Sprint `24.5` · P0 · Effort: XL · Depends: `24.1.1`, `24.1.4`, `24.3.3`, `24.4.2` | Blocks: `24.6`, `24.8.4`)*
+  - [ ] **24.5.1** `[P0 · L · @backend, @video]` — Text-to-Video API dispatch for scenes without starting image assets — *Provider abstraction in `video_service.py`* *(Depends: `24.1.1`, `24.1.4` | Blocks: `24.5.3`)*
+  - [ ] **24.5.2** `[P0 · L · @backend, @video]` — Image-to-Video API dispatch animating user-provided start and end frame keyframe assets — *Keyframe validation (resolution, format)* *(Depends: `24.1.1`, `24.1.4` | Blocks: `24.5.3`)*
+  - [ ] **24.5.3** `[P0 · L · @backend, @video]` — Frame Chaining (Scene Chaining): Automatically extract the last frame of scene $N$ and chain it as the first frame of scene $N+1$ to preserve character identity, lighting, and camera style consistency across cuts — *FFmpeg frame extraction; consistency heuristic* *(Depends: `24.5.1`, `24.5.2` | Blocks: `24.5.4`)*
+  - [ ] **24.5.4** `[P1 · M · @backend, @video]` — Draft vs. Final Render Tiers: Support rapid 720p draft prototyping before committing full 1080p production renders — *Configurable via `VideoRenderConfig`* *(Depends: `24.5.3` | Blocks: `24.6`)*
+  - [ ] **24.5.5** `[P0 · M · @backend, @video]` — Asynchronous task polling with exponential backoff, rate-limit resilience, and auto-retry on provider failure — *Reuse `ProviderRetryHints` pattern* *(Depends: `5.6`, `20.3` | Blocks: `24.5.6`)*
+  - [ ] **24.5.6** `[P1 · M · @backend, @video]` — Local caching and parallel download of intermediate MP4 scene clips to task workspace cache — *`/host_home/agentium-workspace/videos/<task_id>/cache/`* *(Depends: `24.5.5` | Blocks: `24.6`, `24.7`)*
+
+- [ ] **24.6 — Autonomous Video Editing, Stitching & Rendering (FFmpeg Engine)** *(Sprint `24.6` · P0 · Effort: L · Depends: `24.4.5`, `24.5.4`, `24.5.6` | Blocks: `24.7`, `24.8.2`)*
+  - [ ] **24.6.1** `[P0 · M · @backend, @video]` — Video conforming: Standardize resolution (1080p), aspect ratio (16:9 widescreen or 9:16 vertical shorts), and framerate (30fps) — *FFmpeg `scale`, `fps`, `setsar` filters* *(Depends: `24.5.4` | Blocks: `24.6.2`)*
+  - [ ] **24.6.2** `[P1 · M · @backend, @video]` — Seamless transitions: Crossfade, dissolve, and cut via FFmpeg `xfade` complex filter graphs — *Transition selector in UI (`24.8.2`)* *(Depends: `24.6.1` | Blocks: `24.6.5`)*
+  - [ ] **24.6.3** `[P0 · M · @backend, @video]` — Dual-track audio mixing: Align scene voiceovers to exact timestamps and overlay ducked background music — *Timestamp map from `24.4.2`* *(Depends: `24.4.5`, `24.6.1` | Blocks: `24.6.5`)*
+  - [ ] **24.6.4** `[P2 · M · @backend, @video]` — Subtitle/caption generation and burn-in: Generate SRT captions from narration script/Whisper and render on video — *Optional; toggle in render config* *(Depends: `15.2`, `24.4.1` | Blocks: `24.6.5`)*
+  - [ ] **24.6.5** `[P0 · M · @backend, @video]` — Master render output generation (`output.mp4`) and high-resolution poster thumbnail extraction (`poster.jpg`) — *FFmpeg `vframes=1` for poster* *(Depends: `24.6.1`–`24.6.4` | Blocks: `24.7`, `24.8.2`)*
+
+- [ ] **24.7 — File Storage in User Home & Artifact Management** *(Sprint `24.7` · P1 · Effort: M · Depends: `1.4`, `24.6.5` | Blocks: `24.8.7`)*
+  - [ ] **24.7.1** `[P1 · M · @backend]` — Persist final video and assets to host-mounted workspace: `/host_home/agentium-workspace/videos/<project_id>/` — *Cross-platform path handling (Windows/Linux)* *(Depends: `1.4`, `24.6.5` | Blocks: `24.7.2`)*
+  - [ ] **24.7.2** `[P1 · S · @backend]` — Generate `project_manifest.json` containing complete storyboard graph, model metadata, prompts, and timestamps — *Schema versioned; enables replay/remix* *(Depends: `24.3.3`, `24.6.5` | Blocks: `24.7.3`)*
+  - [ ] **24.7.3** `[P1 · M · @backend]` — Static streaming endpoint `/api/v1/files/workspace/videos/{project_id}/{filename}` for zero-copy video playback — *Range requests, caching headers* *(Depends: `1.4`, `4.1` | Blocks: `24.8.7`)*
+
+- [ ] **24.8 — Frontend: Visual Drag-and-Drop Canvas & Bottom Task Agent Chat Dock (Magnific / Higgsfield Style)** *(Sprint `24.8` · P0 · Effort: XL · Depends: `12.1`, `13.1`, `24.3.4`, `24.6.5`, `24.7.3` | Blocks: `24.9.5`)*
+  - [ ] **24.8.1** `[P0 · S · @frontend]` — Register `/studio` route with `Clapperboard` icon under `Workspace` navigation group in `navConfig.ts` — *Route guard: requires video model config* *(Depends: `12.1` | Blocks: `24.8.2`)*
+  - [ ] **24.8.2** `[P0 · XL · @frontend]` — Infinite/pan-zoom visual canvas (Magnific / Higgsfield style) with node-edge wiring (*React Flow / Cytoscape.js*) *(Depends: `13.1`, `24.3.4` | Blocks: `24.8.3`–`24.8.6`)*:
+    - **Asset Nodes**: Drag-and-drop uploaded reference images, keyframes, and video clips
+    - **Scene Nodes**: Configurable start frame port, end frame port, visual prompt editor, duration (5–15s), camera motion controls, and clip preview player
+    - **Audio Nodes**: Narration script editor, speaker voice selector, and audio waveform preview
+    - **Stitching Node**: Aspect ratio toggle (16:9 vs 9:16), transition selector, render button, and master player
+  - [ ] **24.8.3** `[P1 · M · @frontend]` — Frame chaining visualization: Visual connector cable linking the end frame of a scene node to the start frame of the succeeding scene node — *Animated dashed line; click to preview* *(Depends: `24.8.2`, `24.5.3`)*
+  - [ ] **24.8.4** `[P1 · L · @frontend]` — Single-scene re-generation: Re-generate or edit individual scene clips and prompts without re-rendering the whole project — *Isolated task spawn; cache invalidation* *(Depends: `24.5.5`, `24.8.2`)*
+  - [ ] **24.8.5** `[P0 · L · @frontend]` — Bottom-docked Task Agent Chat: Dedicated chat panel docked at the bottom of the studio canvas for direct communication with the assigned `VideoDirectorAgent` — *Separate WebSocket room; context isolation* *(Depends: `9.3`, `13.1`, `24.3.1` | Blocks: `24.8.6`)*
+  - [ ] **24.8.6** `[P0 · XL · @backend, @frontend]` — Bi-directional live sync: Agent actions dynamically generate and update canvas nodes, while user node edits update agent context — *Operational transform / CRDT for conflict resolution* *(Depends: `24.3.4`, `24.8.2`, `24.8.5`)*
+  - [ ] **24.8.7** `[P1 · M · @frontend]` — In-Chat video integration: Live stage progress card and inline HTML5 playable video message in the main Chat page — *Reuses `VideoPlayerCard` component* *(Depends: `9.3`, `24.2.1`, `24.7.3`)*
+
+- [ ] **24.9 — End-to-End Orchestration & Verification** *(Sprint `24.9` · P1 · Effort: L · Depends: All `24.1`–`24.8`)*
+  - [ ] **24.9.1** `[P1 · M · @qa, @backend]` — Unit tests for video and audio model availability detection and fallback messaging — *Mock providers; test all fallback paths* *(Depends: `24.1.3`, `24.2.2`)*
+  - [ ] **24.9.2** `[P1 · M · @qa, @backend]` — Unit tests for storyboard decomposition, scene chunking (up to 15s), and schema validation — *Property-based testing for chunking* *(Depends: `24.3.2`, `24.3.3`)*
+  - [ ] **24.9.3** `[P1 · L · @qa, @backend]` — Integration tests for FFmpeg stitching, transitions, audio ducking, and SRT caption generation — *Docker test container with FFmpeg* *(Depends: `24.6`)*
+  - [ ] **24.9.4** `[P1 · M · @qa, @backend]` — WebSocket integration tests for live canvas node updates and task agent chat streaming — *`pytest-asyncio` + `websockets`* *(Depends: `13.2`, `24.3.4`, `24.8.6`)*
+  - [ ] **24.9.5** `[P1 · XL · @qa, @frontend]` — End-to-end browser tests for canvas drag-and-drop, start/end frame assignment, frame chaining, and bottom chat agent interaction — *Playwright; `LIVE_STACK=1` for full stack* *(Depends: `24.8`)*

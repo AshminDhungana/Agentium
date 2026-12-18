@@ -228,6 +228,11 @@ export interface ProviderInfo {
     default_base_url?: string;
     description: string;
     popular_models: string[];
+    // Capability detection fields
+    modalities: string[];
+    supports_text: boolean;
+    supports_video: boolean;
+    supports_audio: boolean;
 }
 
 export interface ModelConfig {
@@ -272,6 +277,31 @@ export interface TestResult {
     model?: string;
     tokens?: number;
     error?: string;
+}
+
+// Credential validation types (Section 24.1.4)
+export interface TestProviderCredentialsRequest {
+    provider: ProviderType;
+    api_key?: string;
+    api_base_url?: string;
+}
+
+export interface ValidateProviderConfigRequest {
+    provider: ProviderType;
+    api_key?: string;
+    default_model?: string;
+    api_base_url?: string;
+}
+
+export interface ProviderValidationResponse {
+    valid: boolean;
+    credential_test: TestResult;
+    models: string[];
+    pricing: Record<string, { input_per_1m: number; output_per_1m: number }>;
+    modalities: string[];
+    supports_text: boolean;
+    supports_video: boolean;
+    supports_audio: boolean;
 }
 
 export interface UniversalProviderInput {

@@ -22,6 +22,7 @@ import {
     TestTube,
     ChevronLeft,
     CheckCircle,
+    CheckCircle2,
     XCircle,
     Download,
     DollarSign,
@@ -29,7 +30,7 @@ import {
 import { modelsApi, type PricingMap } from '@/services/models';
 import { getProviderFormGradient, ProviderFormIcon } from '@/constants/providerMeta';
 import { ProviderLogo } from '@/components/models/ProviderLogo';
-import type { ModelConfig, ProviderInfo, ProviderType } from '@/types';
+import type { ModelConfig, ProviderInfo, ProviderType, TestProviderCredentialsRequest, ValidateProviderConfigRequest, ProviderValidationResponse } from '@/types';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { RateLimitField } from './RateLimitField';
 
@@ -328,6 +329,9 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
         error?: string;
     } | null>(null);
     const [error, setError] = useState<string | null>(null);
+    // Credential testing state
+    const [testingCredentials, setTestingCredentials] = useState<string | null>(null);
+    const [credentialTestResults, setCredentialTestResults] = useState<Record<string, { success: boolean; message: string; error?: string; modalities?: string[] }>>({});
     // Live, provider-sourced pricing keyed by model id (lower-cased).
     // A value of `null` means the model is free / has no price → suppress.
     const [pricingMap, setPricingMap] = useState<PricingMap | null>(null);
@@ -496,6 +500,64 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
             setTestResult({ success: false, message: 'Failed to fetch models', error: msg });
         } finally {
             setFetchingModels(false);
+        }
+    };
+
+    const testProviderCredentials = async (providerId: string, apiKey?: string, apiBaseUrl?: string) => {
+        setTestingCredentials(providerId);
+        setError(null);
+        try {
+            const request: TestProviderCredentialsRequest = {
+                provider: providerId as ProviderType,
+                api_key: apiKey,
+                api_base_url: apiBaseUrl,
+            };
+            const result = await modelsApi.testProviderCredentials(request);
+            setCredentialTestResults(prev => ({
+                ...prev,
+                [providerId]: { ...result, modalities: [] },
+            }));
+            setTestResult({
+                success: result.success,
+                message: result.success
+                    ? `✓ Credentials valid for ${providerId}`
+                    : `✗ Credentials invalid for ${providerId}`,
+                error: result.error,
+            });
+        } catch (err: unknown) {
+            const msg = extractErrorMessage(err);
+            setCredentialTestResults(prev => ({
+                ...prev,
+                [providerId]: { success: false, message: 'Failed to test credentials', error: msg },
+            }));
+            setTestResult({ success: false, message: 'Failed to test credentials', error: msg });
+        } finally {
+            setTestingCredentials(null);
+        }
+    };
+
+    const validateProviderConfig = async (providerId: string, apiKey?: string, defaultModel?: string, apiBaseUrl?: string) => {
+        setError(null);
+        try {
+            const request: ValidateProviderConfigRequest = {
+                provider: providerId as ProviderType,
+                api_key: apiKey,
+                default_model: defaultModel,
+                api_base_url: apiBaseUrl,
+            };
+            const result = await modelsApi.validateProviderConfig(request);
+            setCredentialTestResults(prev => ({
+                ...prev,
+                [providerId]: {
+                    success: result.valid,
+                    message: result.valid ? 'Configuration valid' : 'Configuration invalid',
+                    modalities: result.modalities,
+                },
+            }));
+            return result;
+        } catch (err: unknown) {
+            const msg = extractErrorMessage(err);
+            return null;
         }
     };
 
@@ -741,6 +803,46 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                                                     ))}
                                                 </div>
                                             )}
+
+                                            {/* Test Credentials button */}
+                                            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-[#1e2535]">
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        testProviderCredentials(
+                                                            provider.id,
+                                                            provider.requires_api_key ? '' : undefined,
+                                                            provider.default_base_url || undefined
+                                                        );
+                                                    }}
+                                                    disabled={testingCredentials === provider.id}
+                                                    aria-label={`Test credentials for ${provider.display_name}`}
+                                                    className="w-full px-3 py-1.5 bg-gray-100 dark:bg-[#1e2535] hover:bg-gray-200 dark:hover:bg-[#2a3347] text-gray-700 dark:text-gray-300 text-xs font-medium rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    {testingCredentials === provider.id ? (
+                                                        <>
+                                                            <LoadingSpinner size="sm" />
+                                                            Testing…
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <TestTube className="w-3.5 h-3.5" aria-hidden="true" />
+                                                            Test Credentials
+                                                        </>
+                                                    )}
+                                                </button>
+                                                {credentialTestResults[provider.id] && (
+                                                    <p className={`text-xs mt-1.5 flex items-center gap-1 ${credentialTestResults[provider.id].success ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                                        {credentialTestResults[provider.id].success ? (
+                                                            <CheckCircle className="w-3 h-3" aria-hidden="true" />
+                                                        ) : (
+                                                            <XCircle className="w-3 h-3" aria-hidden="true" />
+                                                        )}
+                                                        {credentialTestResults[provider.id].message}
+                                                    </p>
+                                                )}
+                                            </div>
                                         </button>
                                     ))
                             ) : (
@@ -750,11 +852,7 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                             )}
 
                             {/* Custom Provider card */}
-                            <button
-                                onClick={handleUniversalSelect}
-                                aria-label="Select custom OpenAI-compatible provider"
-                                className="group bg-white dark:bg-[#161b27] rounded-xl p-5 border border-gray-200 dark:border-[#1e2535] hover:border-yellow-300 dark:hover:border-yellow-500/30 hover:shadow-md dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.35)] transition-all duration-150 text-left overflow-hidden relative"
-                            >
+                            <div className="group bg-white dark:bg-[#161b27] rounded-xl p-5 border border-gray-200 dark:border-[#1e2535] hover:border-yellow-300 dark:hover:border-yellow-500/30 hover:shadow-md dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.35)] transition-all duration-150 text-left overflow-hidden relative">
                                 <div className="absolute inset-0 bg-gradient-to-br from-yellow-500 to-orange-600 opacity-0 group-hover:opacity-[0.04] transition-opacity duration-300 pointer-events-none" aria-hidden="true" />
                                 <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-yellow-500 to-orange-600 flex items-center justify-center mb-4" aria-hidden="true">
                                     <Globe className="w-5 h-5 text-white" />
@@ -762,10 +860,51 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                                 <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">
                                     Custom Provider
                                 </h3>
-                                <p className="text-xs text-gray-600 dark:text-gray-400">
+                                <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
                                     Any OpenAI-compatible API endpoint
                                 </p>
-                            </button>
+
+                                {/* Test Credentials for Custom Provider */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        testProviderCredentials('custom', undefined, undefined);
+                                    }}
+                                    disabled={testingCredentials === 'custom'}
+                                    aria-label="Test credentials for Custom Provider"
+                                    className="w-full px-3 py-1.5 bg-gray-100 dark:bg-[#1e2535] hover:bg-gray-200 dark:hover:bg-[#2a3347] text-gray-700 dark:text-gray-300 text-xs font-medium rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {testingCredentials === 'custom' ? (
+                                        <>
+                                            <LoadingSpinner size="sm" />
+                                            Testing…
+                                        </>
+                                    ) : (
+                                        <>
+                                            <TestTube className="w-3.5 h-3.5" aria-hidden="true" />
+                                            Test Credentials
+                                        </>
+                                    )}
+                                </button>
+                                {credentialTestResults['custom'] && (
+                                    <p className={`text-xs mt-1.5 flex items-center gap-1 ${credentialTestResults['custom'].success ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                        {credentialTestResults['custom'].success ? (
+                                            <CheckCircle className="w-3 h-3" aria-hidden="true" />
+                                        ) : (
+                                            <XCircle className="w-3 h-3" aria-hidden="true" />
+                                        )}
+                                        {credentialTestResults['custom'].message}
+                                    </p>
+                                )}
+
+                                <button
+                                    onClick={handleUniversalSelect}
+                                    aria-label="Select custom OpenAI-compatible provider"
+                                    className="mt-4 w-full px-3 py-2 bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-medium rounded-lg transition-colors duration-150"
+                                >
+                                    Select Custom Provider
+                                </button>
+                            </div>
                         </div>
                     )}
                 </div>
@@ -1143,6 +1282,23 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                             ) : (
                                 <><TestTube className="w-4 h-4" aria-hidden="true" />Test Connection</>
                             )}
+                        </button>
+
+                        {/* Validate Configuration */}
+                        <button
+                            type="button"
+                            onClick={() => validateProviderConfig(
+                                formData.provider,
+                                formData.api_key || undefined,
+                                formData.default_model || undefined,
+                                (isUniversal || formData.provider === 'custom') ? formData.api_base_url || undefined : undefined
+                            )}
+                            disabled={!formData.default_model || apiKeyMissing}
+                            aria-label="Validate provider configuration"
+                            className="w-full py-2.5 bg-purple-100 dark:bg-purple-500/10 hover:bg-purple-200 dark:hover:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-500/20 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                            Validate Configuration
                         </button>
 
                         {/* Footer actions */}
