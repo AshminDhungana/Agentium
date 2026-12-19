@@ -320,6 +320,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models/providers/test-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Provider Credentials
+         * @description Test provider credentials without creating a configuration. Useful during provider setup flow.
+         */
+        post: operations["test_provider_credentials_api_v1_models_providers_test_credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/providers/validate-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Provider Configuration
+         * @description Comprehensively validate a provider configuration including credentials, models, and pricing.
+         */
+        post: operations["validate_provider_config_api_v1_models_providers_validate_config_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/models/configs/{config_id}/pricing": {
         parameters: {
             query?: never;
@@ -10962,6 +11002,23 @@ export interface components {
             description: string;
             /** Popular Models */
             popular_models?: string[];
+            /** Modalities */
+            modalities?: string[];
+            /**
+             * Supports Text
+             * @default false
+             */
+            supports_text: boolean;
+            /**
+             * Supports Video
+             * @default false
+             */
+            supports_video: boolean;
+            /**
+             * Supports Audio
+             * @default false
+             */
+            supports_audio: boolean;
         };
         /**
          * ProviderType
@@ -10969,7 +11026,41 @@ export interface components {
          *     Use CUSTOM for any OpenAI-compatible endpoint not listed.
          * @enum {string}
          */
-        ProviderType: "OPENAI" | "ANTHROPIC" | "GEMINI" | "GROQ" | "MISTRAL" | "COHERE" | "TOGETHER" | "FIREWORKS" | "PERPLEXITY" | "AI21" | "MOONSHOT" | "DEEPSEEK" | "QIANWEN" | "ZHIPU" | "XAI" | "AZURE_OPENAI" | "LOCAL" | "CUSTOM" | "OPENROUTER" | "OPENAI_COMPATIBLE";
+        ProviderType: "OPENAI" | "ANTHROPIC" | "GEMINI" | "GROQ" | "MISTRAL" | "COHERE" | "TOGETHER" | "FIREWORKS" | "PERPLEXITY" | "AI21" | "MOONSHOT" | "DEEPSEEK" | "QIANWEN" | "ZHIPU" | "XAI" | "AZURE_OPENAI" | "LOCAL" | "CUSTOM" | "OPENROUTER" | "OPENAI_COMPATIBLE" | "luma" | "runway" | "replicate" | "kling" | "minimax" | "comfyui_local" | "elevenlabs" | "openai_tts" | "kokoro" | "edge_tts" | "musicgen" | "suno";
+        /**
+         * ProviderValidationResponse
+         * @description Response for provider validation.
+         */
+        ProviderValidationResponse: {
+            /** Valid */
+            valid: boolean;
+            credential_test: components["schemas"]["TestResult"];
+            /** Models */
+            models?: string[];
+            /** Pricing */
+            pricing?: {
+                [key: string]: {
+                    [key: string]: number;
+                } | null;
+            };
+            /** Modalities */
+            modalities?: string[];
+            /**
+             * Supports Text
+             * @default false
+             */
+            supports_text: boolean;
+            /**
+             * Supports Video
+             * @default false
+             */
+            supports_video: boolean;
+            /**
+             * Supports Audio
+             * @default false
+             */
+            supports_audio: boolean;
+        };
         /** PublishListingRequest */
         PublishListingRequest: {
             /** Tool Name */
@@ -11640,6 +11731,19 @@ export interface components {
             /** Escalation Timeout Seconds */
             escalation_timeout_seconds?: number | null;
         };
+        /**
+         * TestProviderCredentialsRequest
+         * @description Request to test provider credentials without creating a config.
+         */
+        TestProviderCredentialsRequest: {
+            provider: components["schemas"]["ProviderType"];
+            /** Api Key */
+            api_key?: string | null;
+            /** Api Base Url */
+            api_base_url?: string | null;
+            /** Local Server Url */
+            local_server_url?: string | null;
+        };
         /** TestResult */
         TestResult: {
             /** Success */
@@ -11790,6 +11894,21 @@ export interface components {
         UserStatusChangeRequest: {
             /** Is Active */
             is_active: boolean;
+        };
+        /**
+         * ValidateProviderConfigRequest
+         * @description Request to validate a provider configuration comprehensively.
+         */
+        ValidateProviderConfigRequest: {
+            provider: components["schemas"]["ProviderType"];
+            /** Api Key */
+            api_key?: string | null;
+            /** Api Base Url */
+            api_base_url?: string | null;
+            /** Local Server Url */
+            local_server_url?: string | null;
+            /** Default Model */
+            default_model?: string | null;
         };
         /** ValidateReassignmentRequest */
         ValidateReassignmentRequest: {
@@ -13049,6 +13168,198 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponseExample"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponseExample"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+        };
+    };
+    test_provider_credentials_api_v1_models_providers_test_credentials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestProviderCredentialsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponseExample"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponseExample"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseExample"];
+                };
+            };
+        };
+    };
+    validate_provider_config_api_v1_models_providers_validate_config_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateProviderConfigRequest"];
+            };
+        };
         responses: {
             /** @description Success */
             200: {
