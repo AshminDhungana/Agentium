@@ -1,6 +1,6 @@
 # Agentium — Master Verification & Development Backlog
 
-> **Updated**: 2026-12-18 | **Single Source of Truth**: Unified backlog merging `TODO.md` and `TODOV2` (`TODOV2.md`, `TODOV2-11-channels.md`, `TODOV2-19-security.md`, `TODOV2-24-video-audio.md`, `TODOV2-index.json`) into one actionable document.
+> **Updated**: 2026-12-19 | **Single Source of Truth**: Unified backlog merging `TODO.md` and `TODOV2` (`TODOV2.md`, `TODOV2-11-channels.md`, `TODOV2-19-security.md`, `TODOV2-24-video-audio.md`, `TODOV2-index.json`) into one actionable document.
 > **Legend**: `[x]` Done · `[/]` In Progress · `[ ]` Ready / Open | **Priority**: `P0` Critical · `P1` High · `P2` Medium · `P3` Low | **Effort**: `S` (1–4h) · `M` (1–3d) · `L` (3–7d) · `XL` (2+ wks)
 
 <details>
@@ -17,8 +17,8 @@
 ## Overall Progress Dashboard
 
 ```
-███████████████████████████████████████████████████████████████░░░░░░░  91.0%
-Leaf Tasks:  558 total | 508 done | 4 in progress (+ 9.1 test infra) | 46 ready
+███████████████████████████████████████████████████████████████░░░░░░░  90.9%
+Leaf Tasks:  559 total | 508 done | 4 in progress (+ 9.1 test infra) | 47 ready
 Sections:    22/24 complete (minor polish in 8.2.14, 9.1) | 1 partial (19) | 1 active (24)
 ```
 
@@ -30,8 +30,8 @@ Sections:    22/24 complete (minor polish in 8.2.14, 9.1) | 1 partial (19) | 1 a
 | [9.1](#9-chat-system--context-management) | Chat API test infrastructure cleanup | `[/]` In Progress | — | P1 (S) | @backend |
 | [19.4](#19-security--safety) | Agent Tiering & Access Control (`19.4.1`–`19.4.3`) | `[ ]` Ready | 3 | **P0** (L) | @security, @backend |
 | [19.5](#19-security--safety) | Input Validation & Sanitization (`19.5.1`–`19.5.4`) | `[ ]` Ready | 4 | **P0** (M) | @security, @backend |
-| [24.1](#24-autonomous-video--audio-generation-system) | Video & Audio Provider Infrastructure | `[/]` In Progress | 3 `[/]` (2 `[x]`) | **P0** (L) | @backend, @frontend |
-| [24.2–24.9](#24-autonomous-video--audio-generation-system) | Video/Audio Pipeline, Studio UI & E2E Tests | `[ ]` Ready | 39 | **P0–P2** (XL) | @video-team |
+| [24.1](#24-autonomous-video--audio-generation-system) | Video, Audio & Keyframe Provider Infrastructure | `[/]` In Progress | 3 `[/]` (2 `[x]`) | **P0** (L) | @backend, @frontend |
+| [24.2–24.9](#24-autonomous-video--audio-generation-system) | Media Pipeline, Durability, Studio UI & E2E Tests | `[ ]` Ready | 40 | **P0–P2** (XL) | @video-team |
 
 ---
 
@@ -62,7 +62,7 @@ Sections:    22/24 complete (minor polish in 8.2.14, 9.1) | 1 partial (19) | 1 a
 | 21 | [Production Readiness](#21-production-readiness) | ✅ Done | 21 / 21 | — | @backend, @infra |
 | 22 | [Log & Audit Verification](#22-log--audit-verification) | ✅ Done | 11 / 11 | — | @backend |
 | 23 | [Dependency Updates](#23-dependency-updates) | ✅ Done | 8 / 8 | — | @backend, @frontend |
-| **24** | [**Autonomous Video & Audio Generation**](#24-autonomous-video--audio-generation-system) | **🟡 In Progress** | **2 / 44 (3 `[/]`)** | **P0** | **@video-team** |
+| **24** | [**Autonomous Video & Audio Generation**](#24-autonomous-video--audio-generation-system) | **🟡 In Progress** | **2 / 45 (3 `[/]`)** | **P0** | **@video-team** |
 
 ---
 
@@ -82,38 +82,39 @@ Sections:    22/24 complete (minor polish in 8.2.14, 9.1) | 1 partial (19) | 1 a
 
 ### 2. Section 24 Sprint Plan & Dependency Graph
 
-> **Critical Path**: `24.1 → 24.2 → 24.3 → (24.4, 24.5) → 24.6 → 24.7 → 24.8 → 24.9`
+> **Critical Path**: `24.1 → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8 → 24.9` *(Audio-first timing locks `24.4 → 24.5` clip durations; `24.8` studio canvas develops in parallel after `24.3` schema locks)*
 
 | Sprint | Focus | Tasks | Effort | Status | Target |
 |--------|-------|-------|--------|--------|--------|
 | `24.1` | Provider Infrastructure | 5 (`2 [x]`, `3 [/]`) | L | 🟡 In Progress | Week 1–2 |
-| `24.2` | Chat Intent Detection & Model Gate | 4 | M | 🟢 Ready | Week 2–3 |
-| `24.3` | Director Agent & Storyboard | 4 | XL | 🟢 Ready | Week 3–5 |
-| `24.4` | Audio Synthesis Pipeline | 5 | L | 🟢 Ready | Week 4–6 |
-| `24.5` | Multi-Scene Video Generation | 6 | XL | 🟢 Ready | Week 5–8 |
-| `24.6` | Video Editing & Rendering (FFmpeg) | 5 | L | 🟢 Ready | Week 7–9 |
-| `24.7` | File Storage & Artifacts | 3 | M | 🟢 Ready | Week 8–9 |
-| `24.8` | Frontend Studio & Chat Dock | 7 | XL | 🟢 Ready | Week 6–10 |
-| `24.9` | Testing & Verification | 5 | L | 🟢 Ready | Week 9–11 |
+| `24.2` | Chat Intent, Cost Gate & Assets | 5 | M | 🟢 Ready | Week 2–3 |
+| `24.3` | DB Schema, Director Agent & Storyboard | 5 | XL | 🟢 Ready | Week 3–5 |
+| `24.4` | Audio-First Synthesis & Normalization | 4 | L | 🟢 Ready | Week 4–6 |
+| `24.5` | Keyframes, Consistency & Video Gen | 6 | XL | 🟢 Ready | Week 5–8 |
+| `24.6` | Memory-Safe FFmpeg Edit & Render | 5 | L | 🟢 Ready | Week 7–9 |
+| `24.7` | Host Storage, Manifest & Range Stream | 3 | M | 🟢 Ready | Week 8–9 |
+| `24.8` | Frontend Studio (`@xyflow/react`) & Dock | 7 | XL | 🟢 Ready | Week 6–10 |
+| `24.9` | Resilience, A11y & E2E Verification | 5 | L | 🟢 Ready | Week 9–11 |
 
 ```mermaid
 graph LR
-    S5[5: Model Provider] --> S24_1[24.1: Providers]
-    S6[6: Agent System] --> S24_3[24.3: Director]
-    S9[9: Chat] --> S24_2[24.2: Intent & Gate]
+    S1[1.4 / 3.2 / 4.1: Infra & DB] --> S24_3[24.3: DB & Director] & S24_7[24.7: Storage & Stream]
+    S5[5: Model Provider] --> S24_1[24.1: Providers] & S24_2[24.2: Intent & Cost Gate]
+    S6[6–7: Agents, Critics & Guard] --> S24_3
+    S9[9: Chat] --> S24_2
     S12[12: Frontend] --> S24_8[24.8: Studio UI]
     S13[13: WebSocket] --> S24_3 & S24_8
-    S15[15: Voice] --> S24_4[24.4: Audio]
-    S20[20: Celery] --> S24_5[24.5: Video Gen]
+    S15[15: Voice & Whisper] --> S24_4[24.4: Audio] & S24_6[24.6: FFmpeg Edit]
+    S19[19.5: Path & Middleware Safety] --> S24_2 & S24_5[24.5: Video Gen] & S24_7 & S24_8
+    S20[20: Celery] --> S24_3 & S24_5
+    S21[21.3: Budget Gate] --> S24_2
 
-    S24_1 --> S24_2
-    S24_1 --> S24_4[24.4: Audio]
-    S24_1 --> S24_5
+    S24_1 --> S24_2 & S24_4 & S24_5
     S24_2 --> S24_3
     S24_3 --> S24_4 & S24_5 & S24_8
-    S24_4 --> S24_6[24.6: FFmpeg Edit]
+    S24_4 --> S24_5 & S24_6
     S24_5 --> S24_6 & S24_8
-    S24_6 --> S24_7[24.7: Storage] & S24_8
+    S24_6 --> S24_7 & S24_8
     S24_7 --> S24_8
     S24_8 --> S24_9[24.9: E2E Tests]
 ```
@@ -1177,105 +1178,111 @@ graph TD
 
 ## 24. Autonomous Video & Audio Generation System
 
-> **Status**: 🟡 In Progress (`2/44` done, `3/44` in progress, `39/44` ready) | **Owner**: `@video-team`
-> **Depends on**: Sections 5 (Model Provider), 6 (Agent System), 9 (Chat), 12 (Frontend), 13 (WebSocket), 15 (Voice), 20 (Celery)
-> **Files**: `backend/models/entities/user_config.py`, `backend/services/model_provider.py`, `backend/services/video_service.py`, `backend/services/video_editor_service.py`, `backend/services/video_director_service.py`, `backend/services/chat_service.py`, `backend/api/routes/video_routes.py`, `backend/api/routes/models.py`, `backend/api/routes/chat.py`, `backend/api/routes/websocket.py`, `backend/tools/_workspace.py`, `frontend/src/pages/ModelsPage.tsx`, `frontend/src/pages/VideoStudioPage.tsx`, `frontend/src/components/models/ModelConfigForm.tsx`, `frontend/src/components/studio/`, `frontend/src/components/chat/VideoGenerationCard.tsx`, `frontend/src/components/chat/VideoPlayerCard.tsx`, `frontend/src/components/layout/navConfig.ts`, `frontend/src/App.tsx`, `frontend/src/services/videoApi.ts`
+> **Status**: 🟡 In Progress (`2/45` done, `3/45` in progress, `40/45` ready) | **Owner**: `@video-team`
+> **Depends on**: Sections 1.4 (Storage), 3.2 (Migrations), 4.1/4.3 (API & Middleware), 5 (Model Provider), 6–7 (Agents, Critics & Guard), 9 (Chat), 12 (Frontend), 13 (WebSocket), 15 (Voice & Whisper), 19.5 (Path & Input Safety), 20 (Celery), 21.3 (Budget)
+> **Files**: `docker-compose.yml`, `backend/celery_app.py`, `backend/core/security_middleware.py`, `backend/models/entities/user_config.py`, `backend/models/entities/video_project.py`, `backend/models/schemas/video_schema.py`, `backend/services/model_provider.py`, `backend/services/api_key_manager.py`, `backend/services/audio_service.py`, `backend/services/media_interceptor.py`, `backend/services/video_service.py`, `backend/services/video_editor_service.py`, `backend/services/video_director_service.py`, `backend/services/chat_service.py`, `backend/services/whisper_cpp_service.py`, `backend/api/routes/video_routes.py`, `backend/api/routes/models.py`, `backend/api/routes/files.py`, `backend/api/routes/websocket.py`, `backend/tools/_workspace.py`, `frontend/src/pages/ModelsPage.tsx`, `frontend/src/pages/VideoStudioPage.tsx`, `frontend/src/components/models/ModelConfigForm.tsx`, `frontend/src/components/studio/`, `frontend/src/components/chat/ModelGuidanceCard.tsx`, `frontend/src/components/chat/VideoGenerationCard.tsx`, `frontend/src/components/chat/VideoPlayerCard.tsx`, `frontend/src/components/layout/navConfig.ts`, `frontend/src/App.tsx`, `frontend/src/services/videoApi.ts`
 
 <details>
-<summary>Section 24 Subsection Breakdown & Internal Dependency Graph (44 tasks across 9 sprints)</summary>
+<summary>Section 24 Subsection Breakdown & Internal Dependency Graph (45 tasks across 9 sprints)</summary>
 
 | Subsection | Total | Done | In Progress | Ready | % Done |
 |------------|-------|------|-------------|-------|--------|
 | 24.1 Model Provider Infrastructure | 5 | 2 | 3 | 0 | 40% |
-| 24.2 Chat Intent Detection & Model Gate | 4 | 0 | 0 | 4 | 0% |
-| 24.3 Video Director Agent & Storyboard | 4 | 0 | 0 | 4 | 0% |
-| 24.4 Audio Synthesis Pipeline | 5 | 0 | 0 | 5 | 0% |
-| 24.5 Multi-Scene Video Generation | 6 | 0 | 0 | 6 | 0% |
-| 24.6 Video Editing & Rendering (FFmpeg) | 5 | 0 | 0 | 5 | 0% |
-| 24.7 File Storage & Artifact Management | 3 | 0 | 0 | 3 | 0% |
-| 24.8 Frontend: Visual Canvas & Chat Dock | 7 | 0 | 0 | 7 | 0% |
-| 24.9 End-to-End Orchestration & Tests | 5 | 0 | 0 | 5 | 0% |
-| **TOTAL** | **44** | **2** | **3** | **39** | **5%** |
+| 24.2 Chat Intent, Cost Gate & Assets | 5 | 0 | 0 | 5 | 0% |
+| 24.3 DB Schema, Director Agent & Storyboard | 5 | 0 | 0 | 5 | 0% |
+| 24.4 Audio-First Synthesis & Normalization | 4 | 0 | 0 | 4 | 0% |
+| 24.5 Keyframes, Consistency & Video Gen | 6 | 0 | 0 | 6 | 0% |
+| 24.6 Memory-Safe FFmpeg Edit & Render | 5 | 0 | 0 | 5 | 0% |
+| 24.7 Host Storage, Manifest & Range Stream | 3 | 0 | 0 | 3 | 0% |
+| 24.8 Frontend Studio (`@xyflow/react`) & Dock | 7 | 0 | 0 | 7 | 0% |
+| 24.9 Resilience, A11y & E2E Verification | 5 | 0 | 0 | 5 | 0% |
+| **TOTAL** | **45** | **2** | **3** | **40** | **4%** |
 
 ```mermaid
 graph TD
     24.1 --> 24.2 & 24.4 & 24.5
     24.2 --> 24.3
-    24.3 --> 24.4 & 24.5 & 24.8.2 & 24.8.6
-    24.4 --> 24.6
+    24.3 --> 24.3.5 & 24.4 & 24.5 & 24.8
+    24.3.5 --> 24.8.2 & 24.8.6 & 24.8.7
+    24.4 --> 24.5.1 & 24.6
+    24.5.1 --> 24.5
     24.5 --> 24.6 & 24.8.4
-    24.6 --> 24.7
-    24.7 --> 24.8.7
-    24.3.4 --> 24.8.2 & 24.8.6
+    24.6 --> 24.6.5 & 24.7
     24.6.5 --> 24.8.2
+    24.7 --> 24.7.3 & 24.8
     24.7.3 --> 24.8.7
+    24.8.2 --> 24.8
+    24.8.4 --> 24.8
+    24.8.6 --> 24.8
+    24.8.7 --> 24.8
     24.8 --> 24.9
 ```
 
 </details>
 
-- [/] **24.1 — Video & Audio Model Provider Infrastructure** *(Sprint `24.1` · P0 · Effort: L · Depends: `5.1`, `5.2` | Blocks: `24.2`, `24.4`, `24.5`)*
-  - [x] **24.1.1** `[P0 · M · @backend]` — Provider schema extension: Add video generation provider types (`LUMA`, `RUNWAY`, `REPLICATE`, `KLING`, `MINIMAX`, `COMFYUI_LOCAL`) to `UserModelConfig` and `ProviderType` — *Enum in `user_config.py`, Alembic migration `modality` column; commit `3e179872`* *(Depends: `5.1` | Blocks: `24.2`, `24.5`)*
+- [/] **24.1 — Video, Audio & Keyframe Model Provider Infrastructure** *(Sprint `24.1` · P0 · Effort: L · Depends: `5.1`, `5.2` | Blocks: `24.2`, `24.4`, `24.5`)*
+  - [x] **24.1.1** `[P0 · M · @backend]` — Video provider schema extension: Add video generation provider types (`LUMA`, `RUNWAY`, `REPLICATE`, `KLING`, `MINIMAX`, `COMFYUI_LOCAL`) to `UserModelConfig` and `ProviderType` — *Enum in `user_config.py`, Alembic migration `048_add_modality_column`; commit `3e179872`* *(Depends: `5.1` | Blocks: `24.2`, `24.5`)*
   - [x] **24.1.2** `[P0 · M · @backend]` — Audio provider schema extension: Add voiceover/audio and music models (`ELEVENLABS`, `OPENAI_TTS`, `KOKORO`, `EDGE_TTS`, `MUSICGEN`, `SUNO`) to `UserModelConfig` — *Separate modality tag `audio`; commit `5fa442fb`* *(Depends: `5.1` | Blocks: `24.4`)*
-  - [/] **24.1.3** `[P0 · S · @backend]` — Model capability detection: Add modality tags (`text`, `vision`, `video`, `audio`) and `user_has_video_audio_models(user_id)` helper — *In working tree (`test_provider_capabilities.py`)* *(Depends: `5.1`, `5.2` | Blocks: `24.2`)*
-  - [/] **24.1.4** `[P1 · L · @backend]` — Provider credential validation, test generation endpoints, and cost tracking per generation minute — *New endpoints `/test-video`, `/test-audio`; in working tree (`test_provider_credential_validation.py`)* *(Depends: `5.1`, `5.4` | Blocks: `24.2`, `24.4`, `24.5`)*
-  - [/] **24.1.5** `[P1 · M · @frontend]` — `ModelsPage.tsx` and `ModelConfigForm.tsx` updates: Tabs, filters, and presets for configuring Video and Audio generation providers — *UI parity with existing LLM config; in working tree* *(Depends: `12.1`, `24.1.1`, `24.1.2`)*
+  - [/] **24.1.3** `[P0 · S · @backend]` — Model capability detection, config persistence & readiness check: `PROVIDER_MODALITIES` & helpers committed (`2b0327aa`, `test_provider_capabilities.py`); **remaining**: fix `ModelConfigCreate._normalize_provider` (`models.py:74–82`) so lowercase video/audio `ProviderType` values aren't rejected with 422, persist & serialize `modality` + `extra_params` on `ModelConfigCreate`/`Response`, add `COMFYUI_LOCAL` to `UserModelConfig.requires_api_key()`/`_DEFAULT_BASE_URLS` (`user_config.py`) and `get_provider_capabilities().requires_api_key` (`model_provider.py:2014`), add `"image"`/`"native_audio"` capability flags + default model lists for the 12 media providers, and add `user_has_video_audio_models(db, user_id)` (checking user UUID, `"sovereign"`, and `NULL` system configs) *(Depends: `5.1`, `5.2` | Blocks: `24.2`)*
+  - [/] **24.1.4** `[P1 · L · @backend]` — Provider credential validation, smoke tests & atomic cost tracking: `/providers/test-credentials` & `/providers/validate-config` committed (`2b0327aa`, `test_provider_credential_validation.py`); **remaining**: fix ElevenLabs probe (`xi-api-key` against `/v1/user` instead of public `/v1/voices`) and Runway `X-Runway-Version` header, add `edge-tts` to `backend/requirements.txt`, add `/models/test-video` and `/models/test-audio` smoke endpoints, and log per-second/minute media spend in `ModelUsageLog.cost_usd` + `request_metadata` (`duration_seconds`, `unit_rate`) alongside atomic `APIKeyManager.record_spend()` (without double-counting `increment_usage()`) *(Depends: `5.1`, `5.4` | Blocks: `24.2`, `24.4`, `24.5`)*
+  - [/] **24.1.5** `[P1 · M · @frontend]` — `ModelsPage.tsx`, `ModelConfigForm.tsx` & `ModelCard.tsx` media provider UX: Modality filter tabs & provider metadata committed (`2b0327aa`); **remaining**: add provider-specific `extra_params` fields (default aspect ratio, max clip duration, ElevenLabs `voice_id`, TTS speed, ComfyUI workflow JSON template) wired to `ModelConfigCreate`/`Update` and Studio readiness badge *(Depends: `12.1`, `24.1.1`–`24.1.3`)*
 
-- [ ] **24.2 — Chat Intent Detection & Model Verification Gate** *(Sprint `24.2` · P0 · Effort: M · Depends: `9.1`, `24.1.3` | Blocks: `24.3`, `24.8.7`)*
-  - [ ] **24.2.1** `[P0 · M · @backend]` — Media intent detection in `ChatService`: Parse incoming chat messages and attachments for video/audio creation intent — *Keywords, file types, explicit commands* *(Depends: `9.1` | Blocks: `24.3`)*
-  - [ ] **24.2.2** `[P0 · S · @backend]` — Model pre-check gate: Automatically verify that active video and audio models are configured before spawning tasks — *Fail-fast with actionable guidance* *(Depends: `24.1.3` | Blocks: `24.3`)*
-  - [ ] **24.2.3** `[P0 · S · @frontend]` — Missing-model guidance card: Return actionable instructions and direct link/action card to `/models` if required models are absent — *Reusable `ModelGuidanceCard` component* *(Depends: `24.1.5`, `24.2.2`)*
-  - [ ] **24.2.4** `[P1 · M · @backend]` — Asset attachment ingestion: Extract and validate user-uploaded reference images, video clips, and script texts from chat turns — *Max file sizes, format validation* *(Depends: `9.1`, `9.3.4` | Blocks: `24.3`, `24.5`)*
+- [ ] **24.2 — Chat Intent Detection, Pre-Flight Cost & Model Verification Gate** *(Sprint `24.2` · P0 · Effort: M · Depends: `9.1`, `24.1.3` | Blocks: `24.3`, `24.8.7`)*
+  - [ ] **24.2.1** `[P0 · M · @backend]` — Media intent detection in `ChatService`: Classify incoming chat prompts and uploaded attachments for video/audio creation intent (`backend/services/chat_service.py`) without interfering with `GovernanceCommandService` fast-path *(Depends: `9.1` | Blocks: `24.3`)*
+  - [ ] **24.2.2** `[P0 · S · @backend]` — Model & capability pre-check gate: Call `user_has_video_audio_models(db, user_id)` (handling UUID + `"sovereign"` + `NULL` configs) before spawning tasks; fail-fast with structured missing-modality metadata (video / audio / optional keyframe image) *(Depends: `24.1.3` | Blocks: `24.3`)*
+  - [ ] **24.2.3** `[P0 · S · @frontend]` — Missing-model guidance card: Create reusable `ModelGuidanceCard` (`frontend/src/components/chat/ModelGuidanceCard.tsx`) displaying missing modalities and deep-linking directly to `/models?modality=video` or `/models?modality=audio` *(Depends: `24.1.5`, `24.2.2`)*
+  - [ ] **24.2.4** `[P1 · M · @backend]` — Asset attachment ingestion & payload limit alignment: Align `PayloadSizeLimitMiddleware` (`security_middleware.py:43–48`) with `files.py`'s `MAX_FILE_SIZE` (50MB) and add `/api/v1/videos/` payload limit; validate uploaded reference images (character sheets, start/end keyframes), audio/video clips, and scripts with magic-byte checks and `ffprobe` metadata extraction *(Depends: `4.3`, `9.1`, `24.2.1` | Blocks: `24.3`, `24.5`)*
+  - [ ] **24.2.5** `[P0 · S · @backend]` — Pre-flight cost & budget gate: Estimate total USD cost (clip count × model rate + TTS chars + BGM) against `DAILY_TOKEN_BUDGET_USD` and `UserModelConfig.monthly_budget_usd`; emit `StructuredInputCard` confirmation via `ChatService.send_structured_card` before multi-scene spend above threshold *(Depends: `5.4`, `21.3.1`, `24.1.4` | Blocks: `24.3`)*
 
-- [ ] **24.3 — Video Director Task Agent & Storyboard Decomposition Engine** *(Sprint `24.3` · P0 · Effort: XL · Depends: `6.1`, `6.2`, `24.2` | Blocks: `24.4`, `24.5`, `24.8.2`, `24.8.6`)*
-  - [ ] **24.3.1** `[P0 · L · @backend, @agents]` — Spawning and registration of dedicated `VideoDirectorAgent` (3xxxx tier) off the chat critical path — *New agent tier; async spawn via Celery* *(Depends: `6.1`, `6.2` | Blocks: `24.3.2`)*
-  - [ ] **24.3.2** `[P0 · XL · @backend, @agents]` — Storyboard decomposition engine: Break down user prompt, script, and assets into multi-scene graph of 4s–15s clips — *LLM-powered scene planning* *(Depends: `24.3.1` | Blocks: `24.3.3`, `24.5`)*
-  - [ ] **24.3.3** `[P0 · M · @backend, @agents]` — Structured scene schema: Scene order, visual prompt, start/end frame references, camera motion, narration text, tone, and transitions — *JSON schema in `video_schema.py`* *(Depends: `24.3.2` | Blocks: `24.5`, `24.8.2`)*
-  - [ ] **24.3.4** `[P1 · L · @backend, @frontend]` — Bi-directional state synchronization: Task agent emits JSON graph state updating the visual studio canvas in real time — *WebSocket `video_storyboard_update` event* *(Depends: `13.1`, `24.3.3` | Blocks: `24.8.2`, `24.8.6`)*
+- [ ] **24.3 — Persistent Studio Schema, Video Director Agent & Storyboard Engine** *(Sprint `24.3` · P0 · Effort: XL · Depends: `3.2`, `6.1`–`6.3`, `7.3`, `20.1`, `24.2` | Blocks: `24.4`, `24.5`, `24.8.2`, `24.8.6`)*
+  - [ ] **24.3.1** `[P0 · M · @backend]` — Durable `VideoProject`, `VideoScene` & `VideoAsset` models + Alembic migration: Persist storyboard graph (`graph_version`), per-scene status, provider `job_id`, deterministic seeds, cached paths, and spend in PostgreSQL (`backend/models/entities/video_project.py`) so worker restarts, page reloads, and single-scene re-renders survive cleanly *(Depends: `3.2`, `24.1.1` | Blocks: `24.3.2`–`24.3.5`, `24.5.5`, `24.8.4`)*
+  - [ ] **24.3.2** `[P0 · L · @backend, @agents]` — `VideoDirectorAgent` (`3xxxx` Task Agent tier), dedicated media worker & constitutional review: Add `celery-media-worker` (`-Q media --concurrency=2`, without ~1.3GB embedding preload) in `docker-compose.yml` + `celery_app.py` (`acks_late=True`, `soft_time_limit`), spawning `VideoDirectorAgent` off the chat critical path and routing storyboard plans through `PlanCriticAgent`/`CriticService` (`9xxxx`) + `ConstitutionalGuard` before paid API dispatch and final deliverables through `OutputCriticAgent` (`8xxxx`) *(Depends: `6.1`–`6.3`, `7.3`, `20.1`, `24.3.1` | Blocks: `24.3.3`)*
+  - [ ] **24.3.3** `[P0 · XL · @backend, @agents]` — Storyboard & shot-splitting decomposition engine (`video_director_service.py`): Decompose prompt, script, and uploaded assets into a multi-scene graph of 4s–15s shots matched to provider duration buckets, audio mode (`tts_plus_bgm` / `native_video_audio` / `hybrid_ducked`), and **Identity Vault** character/style anchors *(Depends: `24.3.1`, `24.3.2` | Blocks: `24.3.4`, `24.4`, `24.5`)*
+  - [ ] **24.3.4** `[P0 · M · @backend]` — Versioned storyboard & node-graph schema (`backend/models/schemas/video_schema.py`): Typed Pydantic v2 contract for scenes, character/style reference sheets, start/end keyframe ports, camera motion, narration, SFX cues, transitions, and `graph_version` for RFC 6902 JSON Patch sync *(Depends: `24.3.1`, `24.3.3` | Blocks: `24.5`, `24.8.2`, `24.8.6`)*
+  - [ ] **24.3.5** `[P1 · L · @backend, @frontend]` — Cross-process WebSocket event streaming via Redis `PUBLISH`: Add `publish_event()` to `ConnectionManager` (`websocket.py:334–359`, which currently only iterates in-process `active_connections`) + project-room `ws:room:video:{project_id}` subscription in `_listen_pubsub` so Celery workers emit `video_storyboard_update`, `video_scene_status`, `video_render_progress`, `video_generation_complete`, and `video_generation_failed` reliably *(Depends: `13.1`–`13.3`, `24.3.1`, `24.3.4` | Blocks: `24.8.2`, `24.8.6`, `24.8.7`)*
 
-- [ ] **24.4 — Autonomous Audio Synthesis Pipeline (Voiceover, BGM & SFX)** *(Sprint `24.4` · P1 · Effort: L · Depends: `5.2`, `15.2`, `24.1.2`, `24.3.3` | Blocks: `24.6`)*
-  - [ ] **24.4.1** `[P1 · M · @backend, @audio]` — Scene voiceover narration synthesis using configured TTS (OpenAI TTS / ElevenLabs / Kokoro / Edge-TTS) — *Per-scene voice selection* *(Depends: `15.2`, `24.1.2` | Blocks: `24.4.2`, `24.6`)*
-  - [ ] **24.4.2** `[P1 · M · @backend, @audio]` — Precise scene audio duration measurement to lock and synchronize video clip timings — *FFprobe / `pydub` for duration* *(Depends: `24.4.1` | Blocks: `24.5`, `24.6`)*
-  - [ ] **24.4.3** `[P2 · M · @backend, @audio]` — Background music (BGM) generation or ambient audio selection matching video mood and pacing — *MUSICGEN / SUNO / licensed library* *(Depends: `24.1.2` | Blocks: `24.4.5`)*
-  - [ ] **24.4.4** `[P2 · M · @backend, @audio]` — Sound effect (SFX) cue synthesis and placement at key visual action timestamps — *Timestamp alignment from scene schema* *(Depends: `24.1.2`, `24.3.3` | Blocks: `24.4.5`)*
-  - [ ] **24.4.5** `[P1 · L · @backend, @audio]` — Multi-track audio assembly with automatic audio ducking (attenuating BGM by -14dB during voiceover narration) — *FFmpeg `sidechaincompress` filter* *(Depends: `24.4.1`–`24.4.4` | Blocks: `24.6`)*
+- [ ] **24.4 — Audio-First Synthesis, Alignment & Normalization Pipeline** *(Sprint `24.4` · P1 · Effort: L · Depends: `5.2`, `15.2`, `24.1.2`, `24.3.4` | Blocks: `24.5.1`, `24.6`)*
+  - [ ] **24.4.1** `[P1 · M · @backend, @audio]` — Multi-provider voiceover synthesis & `AudioService` fixes (`audio_service.py`): Fix `_get_openai_api_key()` (`ProviderType.OPENAI` casing + non-existent `get_decrypted_api_key()`), replace missing `librosa`/`soundfile` conversion with `ffmpeg` subprocess, and add `ELEVENLABS`, `OPENAI_TTS`, `KOKORO`, `EDGE_TTS` adapters with per-scene voice selection and native word/character timestamp capture (`ElevenLabs /with-timestamps`, `edge-tts` `WordBoundary` `SubMaker`) *(Depends: `15.2`, `24.1.2` | Blocks: `24.4.2`, `24.6.4`)*
+  - [ ] **24.4.2** `[P0 · M · @backend, @audio]` — Audio-first duration locking & shot-splitting: Measure synthesized scene audio via `ffprobe` *before* video generation, snapping target clip duration to provider limits or splitting over-long narration cleanly across sequential sub-shots *(Depends: `24.4.1` | Blocks: `24.5.1`, `24.6`)*
+  - [ ] **24.4.3** `[P2 · M · @backend, @audio]` — Background music (BGM) & SFX cue synthesis: Generate/select mood-matched BGM (`MUSICGEN`, `SUNO`, or bundled royalty-free loops) and place timestamped SFX hits from scene action metadata *(Depends: `24.1.2`, `24.3.4` | Blocks: `24.4.4`)*
+  - [ ] **24.4.4** `[P1 · L · @backend, @audio]` — Broadcast loudness normalization & ducked mixing: Two-pass EBU R128 `loudnorm` (`I=-16:TP=-1.5:LRA=11`) across voiceover stems + FFmpeg `sidechaincompress` ducking (-14dB BGM attenuation during speech), respecting `native_video_audio` vs `hybrid_ducked` modes *(Depends: `24.4.1`–`24.4.3` | Blocks: `24.6`)*
 
-- [ ] **24.5 — Multi-Scene Video Clip Generation (AI Video up to 15s/clip)** *(Sprint `24.5` · P0 · Effort: XL · Depends: `24.1.1`, `24.1.4`, `24.3.3`, `24.4.2` | Blocks: `24.6`, `24.8.4`)*
-  - [ ] **24.5.1** `[P0 · L · @backend, @video]` — Text-to-Video API dispatch for scenes without starting image assets — *Provider abstraction in `video_service.py`* *(Depends: `24.1.1`, `24.1.4` | Blocks: `24.5.3`)*
-  - [ ] **24.5.2** `[P0 · L · @backend, @video]` — Image-to-Video API dispatch animating user-provided start and end frame keyframe assets — *Keyframe validation (resolution, format)* *(Depends: `24.1.1`, `24.1.4` | Blocks: `24.5.3`)*
-  - [ ] **24.5.3** `[P0 · L · @backend, @video]` — Frame Chaining (Scene Chaining): Automatically extract the last frame of scene $N$ and chain it as the first frame of scene $N+1$ to preserve character identity, lighting, and camera style consistency across cuts — *FFmpeg frame extraction; consistency heuristic* *(Depends: `24.5.1`, `24.5.2` | Blocks: `24.5.4`)*
-  - [ ] **24.5.4** `[P1 · M · @backend, @video]` — Draft vs. Final Render Tiers: Support rapid 720p draft prototyping before committing full 1080p production renders — *Configurable via `VideoRenderConfig`* *(Depends: `24.5.3` | Blocks: `24.6`)*
-  - [ ] **24.5.5** `[P0 · M · @backend, @video]` — Asynchronous task polling with exponential backoff, rate-limit resilience, and auto-retry on provider failure — *Reuse `ProviderRetryHints` pattern* *(Depends: `5.6`, `20.3` | Blocks: `24.5.6`)*
-  - [ ] **24.5.6** `[P1 · M · @backend, @video]` — Local caching and parallel download of intermediate MP4 scene clips to task workspace cache — *`/host_home/agentium-workspace/videos/<task_id>/cache/`* *(Depends: `24.5.5` | Blocks: `24.6`, `24.7`)*
+- [ ] **24.5 — Multi-Scene Video Clip Generation & Identity Consistency Engine** *(Sprint `24.5` · P0 · Effort: XL · Depends: `19.5.3`, `24.1.1`, `24.1.4`, `24.3.4`, `24.4.2` | Blocks: `24.6`, `24.8.4`)*
+  - [ ] **24.5.1** `[P0 · L · @backend, @video]` — Unified async video provider adapter (`backend/services/video_service.py`): Abstract `Luma` (Ray 2/3), `Runway` (Gen-4 `keyframes: {start, end}`), `Kling` (`frameImages`), `MiniMax` (Hailuo), `Replicate`, `ComfyUI` (HTTP `/prompt` + WS progress), and extensible Veo/unified gateway dispatch for Text-to-Video & Image-to-Video *(Depends: `24.1.1`, `24.1.4`, `24.4.2` | Blocks: `24.5.3`)*
+  - [ ] **24.5.2** `[P0 · L · @backend, @video]` — Identity Vault & anchor keyframe generation: Generate or ingest canonical multi-angle character/style reference sheets and start/end keyframes (Flux / Replicate / ComfyUI or user uploads) to prevent face, wardrobe, and lighting drift across cuts *(Depends: `24.1.3`, `24.2.4`, `24.5.1` | Blocks: `24.5.3`)*
+  - [ ] **24.5.3** `[P0 · L · @backend, @video]` — Hybrid Reference-to-Video + Bounded Frame Chaining: Pass Identity Vault references on location/angle cuts, and extract terminal frames (`ffmpeg -sseof -0.1`) for continuous motion shots — **capping unbroken chains at 2–3 clips before re-anchoring** to the Identity Vault to eliminate drift stacking *(Depends: `24.5.1`, `24.5.2` | Blocks: `24.5.4`)*
+  - [ ] **24.5.4** `[P1 · M · @backend, @video]` — Draft vs. Final Render Tiers & Seed Lock: Support fast 480p/720p draft prototyping with deterministic seeds before committing 1080p production renders via `VideoRenderConfig` *(Depends: `24.5.3` | Blocks: `24.6`)*
+  - [ ] **24.5.5** `[P0 · M · @backend, @video]` — Resumable async polling & rate-limit resilience: Poll provider jobs with `ProviderRetryHints` exponential backoff + jitter, persist `provider_job_id` per `VideoScene`, and resume incomplete scenes without re-rendering finished clips *(Depends: `5.6`, `20.3`, `24.3.1` | Blocks: `24.5.6`)*
+  - [ ] **24.5.6** `[P1 · M · @backend, @video]` — Safe remote media ingestion & scene cache: Reuse/extend `MediaInterceptor` (`media_interceptor.py`) with SSRF guard, magic-byte/MIME verification, size limits, and `19.5.3` `Path.resolve()` containment to download rendered MP4s into `/host_home/agentium-workspace/videos/<project_id>/cache/` *(Depends: `19.5.3`, `24.5.5` | Blocks: `24.6`, `24.7`)*
 
-- [ ] **24.6 — Autonomous Video Editing, Stitching & Rendering (FFmpeg Engine)** *(Sprint `24.6` · P0 · Effort: L · Depends: `24.4.5`, `24.5.4`, `24.5.6` | Blocks: `24.7`, `24.8.2`)*
-  - [ ] **24.6.1** `[P0 · M · @backend, @video]` — Video conforming: Standardize resolution (1080p), aspect ratio (16:9 widescreen or 9:16 vertical shorts), and framerate (30fps) — *FFmpeg `scale`, `fps`, `setsar` filters* *(Depends: `24.5.4` | Blocks: `24.6.2`)*
-  - [ ] **24.6.2** `[P1 · M · @backend, @video]` — Seamless transitions: Crossfade, dissolve, and cut via FFmpeg `xfade` complex filter graphs — *Transition selector in UI (`24.8.2`)* *(Depends: `24.6.1` | Blocks: `24.6.5`)*
-  - [ ] **24.6.3** `[P0 · M · @backend, @video]` — Dual-track audio mixing: Align scene voiceovers to exact timestamps and overlay ducked background music — *Timestamp map from `24.4.2`* *(Depends: `24.4.5`, `24.6.1` | Blocks: `24.6.5`)*
-  - [ ] **24.6.4** `[P2 · M · @backend, @video]` — Subtitle/caption generation and burn-in: Generate SRT captions from narration script/Whisper and render on video — *Optional; toggle in render config* *(Depends: `15.2`, `24.4.1` | Blocks: `24.6.5`)*
-  - [ ] **24.6.5** `[P0 · M · @backend, @video]` — Master render output generation (`output.mp4`) and high-resolution poster thumbnail extraction (`poster.jpg`) — *FFmpeg `vframes=1` for poster* *(Depends: `24.6.1`–`24.6.4` | Blocks: `24.7`, `24.8.2`)*
+- [ ] **24.6 — Memory-Safe Autonomous Video Editing & Rendering (FFmpeg Engine)** *(Sprint `24.6` · P0 · Effort: L · Depends: `24.4.4`, `24.5.4`, `24.5.6` | Blocks: `24.7`, `24.8.2`)*
+  - [ ] **24.6.1** `[P0 · M · @backend, @video]` — Pre-stitch clip conforming & silent-audio guard (`video_editor_service.py`): Standardize each scene to 16:9 (`1920x1080`) or 9:16 (`1080x1920`), `fps=30`, `setsar=1`, `yuv420p`, and inject silent `anullsrc` stream on audio-less AI clips so downstream audio filters never fail *(Depends: `24.5.4` | Blocks: `24.6.2`)*
+  - [ ] **24.6.2** `[P1 · M · @backend, @video]` — Memory-bounded `xfade` + `acrossfade` stitching: Dynamically compute cumulative transition offsets (`offset_i = sum(d_0..i) - sum(fade_0..i)`) for cut, crossfade, dissolve, and wipe transitions using chunked intermediate passes to stay safely within worker RAM limits *(Depends: `24.6.1` | Blocks: `24.6.5`)*
+  - [ ] **24.6.3** `[P0 · M · @backend, @video]` — Multi-track audio assembly: Composite timestamp-aligned scene voiceovers, SFX cues, and ducked BGM (`amix`), or blend `native_video_audio` with ducked BGM *(Depends: `24.4.4`, `24.6.1` | Blocks: `24.6.5`)*
+  - [ ] **24.6.4** `[P2 · M · @backend, @video]` — Zero-roundtrip SRT/ASS caption generation & burn-in: Group TTS word timestamps (`24.4.1`) into readable SRT/ASS cues (falling back to existing `whisper_cpp_service.py` for Kokoro/OpenAI-TTS) with optional styled burn-in *(Depends: `15.2`, `24.4.1` | Blocks: `24.6.5`)*
+  - [ ] **24.6.5** `[P0 · M · @backend, @video]` — Web-optimized master output & preview assets: Encode H.264/AAC MP4 with `-movflags +faststart` (`output.mp4`), extract high-res poster (`poster.jpg`) and scrub thumbnail strip (`sprites.jpg`), and clean temporary intermediates *(Depends: `24.6.1`–`24.6.4` | Blocks: `24.7`, `24.8.2`)*
 
-- [ ] **24.7 — File Storage in User Home & Artifact Management** *(Sprint `24.7` · P1 · Effort: M · Depends: `1.4`, `24.6.5` | Blocks: `24.8.7`)*
-  - [ ] **24.7.1** `[P1 · M · @backend]` — Persist final video and assets to host-mounted workspace: `/host_home/agentium-workspace/videos/<project_id>/` — *Cross-platform path handling (Windows/Linux)* *(Depends: `1.4`, `24.6.5` | Blocks: `24.7.2`)*
-  - [ ] **24.7.2** `[P1 · S · @backend]` — Generate `project_manifest.json` containing complete storyboard graph, model metadata, prompts, and timestamps — *Schema versioned; enables replay/remix* *(Depends: `24.3.3`, `24.6.5` | Blocks: `24.7.3`)*
-  - [ ] **24.7.3** `[P1 · M · @backend]` — Static streaming endpoint `/api/v1/files/workspace/videos/{project_id}/{filename}` for zero-copy video playback — *Range requests, caching headers* *(Depends: `1.4`, `4.1` | Blocks: `24.8.7`)*
+- [ ] **24.7 — Host Workspace Storage, Manifest & Range Streaming** *(Sprint `24.7` · P1 · Effort: M · Depends: `1.4`, `4.1`, `19.5.3`, `24.6.5` | Blocks: `24.8.7`)*
+  - [ ] **24.7.1** `[P1 · M · @backend]` — Host workspace & dual-backend artifact persistence (`_workspace.py`, `storage_service.py`): Add project-scoped `videos/<project_id>/` helper in `_workspace.py` persisting deliverables to `/host_home/agentium-workspace/videos/<project_id>/` with strict `Path.resolve()` containment (`19.5.3`), Windows/Linux path normalization, and optional S3/MinIO sync *(Depends: `1.4`, `19.5.3`, `24.6.5` | Blocks: `24.7.2`)*
+  - [ ] **24.7.2** `[P1 · S · @backend]` — Versioned `project_manifest.json` export: Write complete provenance manifest (schema version, model IDs, seeds, prompts, cost breakdown, asset hashes) paired with `VideoProject` DB state for deterministic replay/remix *(Depends: `24.3.4`, `24.6.5` | Blocks: `24.7.3`)*
+  - [ ] **24.7.3** `[P1 · M · @backend]` — Authenticated HTTP `206 Partial Content` streaming endpoint: Serve `/api/v1/videos/{project_id}/stream/{filename}` (and `files.py` range support) with byte-range seeking (`Accept-Ranges: bytes`), `ETag`/`Cache-Control`, owner/admin RBAC, and S3 presigned URL redirect fallback *(Depends: `1.4`, `4.1`, `24.7.1` | Blocks: `24.8.7`)*
 
-- [ ] **24.8 — Frontend: Visual Drag-and-Drop Canvas & Bottom Task Agent Chat Dock (Magnific / Higgsfield Style)** *(Sprint `24.8` · P0 · Effort: XL · Depends: `12.1`, `13.1`, `24.3.4`, `24.6.5`, `24.7.3` | Blocks: `24.9.5`)*
-  - [ ] **24.8.1** `[P0 · S · @frontend]` — Register `/studio` route with `Clapperboard` icon under `Workspace` navigation group in `navConfig.ts` — *Route guard: requires video model config* *(Depends: `12.1` | Blocks: `24.8.2`)*
-  - [ ] **24.8.2** `[P0 · XL · @frontend]` — Infinite/pan-zoom visual canvas (Magnific / Higgsfield style) with node-edge wiring (*React Flow / Cytoscape.js*) *(Depends: `13.1`, `24.3.4` | Blocks: `24.8.3`–`24.8.6`)*:
-    - **Asset Nodes**: Drag-and-drop uploaded reference images, keyframes, and video clips
-    - **Scene Nodes**: Configurable start frame port, end frame port, visual prompt editor, duration (5–15s), camera motion controls, and clip preview player
-    - **Audio Nodes**: Narration script editor, speaker voice selector, and audio waveform preview
-    - **Stitching Node**: Aspect ratio toggle (16:9 vs 9:16), transition selector, render button, and master player
-  - [ ] **24.8.3** `[P1 · M · @frontend]` — Frame chaining visualization: Visual connector cable linking the end frame of a scene node to the start frame of the succeeding scene node — *Animated dashed line; click to preview* *(Depends: `24.8.2`, `24.5.3`)*
-  - [ ] **24.8.4** `[P1 · L · @frontend]` — Single-scene re-generation: Re-generate or edit individual scene clips and prompts without re-rendering the whole project — *Isolated task spawn; cache invalidation* *(Depends: `24.5.5`, `24.8.2`)*
-  - [ ] **24.8.5** `[P0 · L · @frontend]` — Bottom-docked Task Agent Chat: Dedicated chat panel docked at the bottom of the studio canvas for direct communication with the assigned `VideoDirectorAgent` — *Separate WebSocket room; context isolation* *(Depends: `9.3`, `13.1`, `24.3.1` | Blocks: `24.8.6`)*
-  - [ ] **24.8.6** `[P0 · XL · @backend, @frontend]` — Bi-directional live sync: Agent actions dynamically generate and update canvas nodes, while user node edits update agent context — *Operational transform / CRDT for conflict resolution* *(Depends: `24.3.4`, `24.8.2`, `24.8.5`)*
-  - [ ] **24.8.7** `[P1 · M · @frontend]` — In-Chat video integration: Live stage progress card and inline HTML5 playable video message in the main Chat page — *Reuses `VideoPlayerCard` component* *(Depends: `9.3`, `24.2.1`, `24.7.3`)*
+- [ ] **24.8 — Frontend: Visual Studio Canvas (`@xyflow/react`) & Agent Chat Dock** *(Sprint `24.8` · P0 · Effort: XL · Depends: `12.1`, `13.1`, `19.5.1`, `24.3.5`, `24.6.5`, `24.7.3` | Blocks: `24.9.5`)*
+  - [ ] **24.8.1** `[P0 · S · @frontend]` — Register `/studio` route with `Clapperboard` icon under `Workspace` in `navConfig.ts` & `App.tsx`, including a non-blocking readiness banner/redirect helper to `/models` if video/audio providers are absent *(Depends: `12.1` | Blocks: `24.8.2`)*
+  - [ ] **24.8.2** `[P0 · XL · @frontend]` — `@xyflow/react` v12 + Zustand visual studio canvas (`VideoStudioPage.tsx`, `src/components/studio/`) with **Identity Vault** drawer and bottom timeline scrubber *(Depends: `13.1`, `24.3.5` | Blocks: `24.8.3`–`24.8.6`)*:
+    - **Asset & Identity Nodes**: Drag-and-drop reference images, character sheets, keyframes, and uploaded clips
+    - **Scene Nodes**: Start/end frame ports, visual prompt editor, duration (4–15s), camera motion, audio mode selector, seed lock, cost badge, and inline clip player
+    - **Audio Nodes**: Narration script editor, speaker voice selector, BGM/SFX mixer controls, and waveform preview
+    - **Stitching Node**: Aspect ratio toggle (16:9 / 9:16), transition selector, draft/final toggle, render progress, and master player
+  - [ ] **24.8.3** `[P1 · M · @frontend]` — Frame-chaining & reference anchor edges: Distinct visual edges for **Frame Chain** (terminal-to-start frame with chain-length warning badge at >3 continuous hops) vs **Identity Anchor** links; click edge to preview connected frames *(Depends: `24.8.2`, `24.5.3`)*
+  - [ ] **24.8.4** `[P1 · L · @frontend]` — Isolated single-scene & audio re-generation: Re-render individual Scene or Audio nodes without regenerating unchanged nodes, invalidating only downstream `StitchNode` output *(Depends: `24.3.1`, `24.5.5`, `24.8.2`)*
+  - [ ] **24.8.5** `[P0 · L · @frontend]` — Bottom-docked `VideoDirectorAgent` chat panel: Collapsible studio chat dock bound to project-scoped WebSocket events (`video_project_id`), isolated from main Head-of-Council chat history *(Depends: `9.3`, `13.1`, `24.3.2` | Blocks: `24.8.6`)*
+  - [ ] **24.8.6** `[P0 · XL · @backend, @frontend]` — Bidirectional RFC 6902 JSON Patch state sync & sanitizer safety: Debounced position diffs + immediate structural/prompt patches (`UI → Agent`) and atomic agent patches (`Agent → UI`) guarded by `graph_version` optimistic locking and active-field edit locks; scope `InputSanitizationMiddleware` (`security_middleware.py:33–38`) so its `on\w+\s*=` regex doesn't corrupt JSON prompts or patch payloads *(Depends: `19.5.1`, `24.3.5`, `24.8.2`, `24.8.5`)*
+  - [ ] **24.8.7** `[P1 · M · @frontend]` — In-Chat video cards & CI-gate compliance: Create `VideoGenerationCard.tsx` (stage progress, scene thumbnails, live cost) and `VideoPlayerCard.tsx` (inline HTML5 range-streamed video + poster + "Open in Studio" link) in `frontend/src/components/chat/`, passing `lint:dark-guard` and `axe-core` a11y checks *(Depends: `9.3`, `24.2.1`, `24.7.3`)*
 
-- [ ] **24.9 — End-to-End Orchestration & Verification** *(Sprint `24.9` · P1 · Effort: L · Depends: All `24.1`–`24.8`)*
-  - [ ] **24.9.1** `[P1 · M · @qa, @backend]` — Unit tests for video and audio model availability detection and fallback messaging — *Mock providers; test all fallback paths* *(Depends: `24.1.3`, `24.2.2`)*
-  - [ ] **24.9.2** `[P1 · M · @qa, @backend]` — Unit tests for storyboard decomposition, scene chunking (up to 15s), and schema validation — *Property-based testing for chunking* *(Depends: `24.3.2`, `24.3.3`)*
-  - [ ] **24.9.3** `[P1 · L · @qa, @backend]` — Integration tests for FFmpeg stitching, transitions, audio ducking, and SRT caption generation — *Docker test container with FFmpeg* *(Depends: `24.6`)*
-  - [ ] **24.9.4** `[P1 · M · @qa, @backend]` — WebSocket integration tests for live canvas node updates and task agent chat streaming — *`pytest-asyncio` + `websockets`* *(Depends: `13.2`, `24.3.4`, `24.8.6`)*
-  - [ ] **24.9.5** `[P1 · XL · @qa, @frontend]` — End-to-end browser tests for canvas drag-and-drop, start/end frame assignment, frame chaining, and bottom chat agent interaction — *Playwright; `LIVE_STACK=1` for full stack* *(Depends: `24.8`)*
+- [ ] **24.9 — End-to-End Orchestration, Resilience & Verification** *(Sprint `24.9` · P1 · Effort: L · Depends: All `24.1`–`24.8`)*
+  - [ ] **24.9.1** `[P1 · M · @qa, @backend]` — Unit tests for provider capability/auth-header/`_normalize_provider` fixes, `user_has_video_audio_models()`, pre-flight cost gate, and missing-model fallback paths *(Depends: `24.1.3`, `24.1.4`, `24.2.2`, `24.2.5`)*
+  - [ ] **24.9.2** `[P1 · M · @qa, @backend]` — Unit & property-based tests for storyboard decomposition, audio-first shot-splitting, bounded frame chaining (max 2–3 hops before re-anchor), and RFC 6902 JSON Patch version conflicts *(Depends: `24.3.3`, `24.4.2`, `24.5.3`, `24.8.6`)*
+  - [ ] **24.9.3** `[P1 · L · @qa, @backend]` — FFmpeg & streaming integration tests: Dockerized FFmpeg tests for silent-clip `anullsrc` guard, `xfade`/`acrossfade` offset math, EBU R128 `loudnorm` + `sidechaincompress` ducking, SRT burn-in, `+faststart` atom check, and HTTP 206 range streaming *(Depends: `24.6`, `24.7.3`)*
+  - [ ] **24.9.4** `[P1 · M · @qa, @backend]` — Celery crash-recovery, critic gate & WebSocket integration tests: Verify per-scene DB checkpoint resume after simulated worker kill, `PlanCriticAgent`/`ConstitutionalGuard` rejection handling, and Redis Pub/Sub `video_*` streaming (`pytest-asyncio`) *(Depends: `13.2`, `24.3.1`, `24.3.2`, `24.3.5`)*
+  - [ ] **24.9.5** `[P1 · XL · @qa, @frontend]` — Frontend & E2E verification: Vitest unit + `vitest --project a11y` (`axe-core`) tests for `@xyflow/react` studio nodes & chat cards, plus Playwright E2E (`LIVE_STACK=1`) for upload → storyboard → scene edit → isolated re-gen → render playback *(Depends: `24.8`)*
