@@ -141,7 +141,19 @@ jobs:
       - name: Pre-download embedding model
         working-directory: ./backend
         run: |
-          python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-base-en-v1.5')"
+          if HF_HUB_OFFLINE=1 python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-base-en-v1.5')" 2>/dev/null; then
+            echo "Cached embedding model verified in offline mode."
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5; do
+            if python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-base-en-v1.5')"; then
+              exit 0
+            fi
+            sleep_sec=$((attempt * 15))
+            echo "HuggingFace download attempt $attempt failed; retrying in ${sleep_sec}s..."
+            sleep "$sleep_sec"
+          done
+          exit 1
 
       - name: Run database initialization unit tests
         working-directory: ./backend
@@ -255,6 +267,34 @@ jobs:
         run: |
           pip install locust>=2.29 pytest-benchmark>=4.0 py-cpuinfo>=9.0
 
+      # ── Embedding model cache (shared with integration-tests job) ────────────
+      # Ensures BAAI/bge-base-en-v1.5 is restored from cache and loaded offline
+      # (HF_HUB_OFFLINE=1) so HuggingFace Hub rate limits (HTTP 429) cannot fail
+      # the ChromaDB benchmark or load test.
+      - name: Cache HuggingFace models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ runner.os }}-bge-base-en-v1.5
+          restore-keys: hf-${{ runner.os }}-
+
+      - name: Pre-download embedding model
+        working-directory: ./backend
+        run: |
+          if HF_HUB_OFFLINE=1 python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-base-en-v1.5')" 2>/dev/null; then
+            echo "Cached embedding model verified in offline mode."
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5; do
+            if python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-base-en-v1.5')"; then
+              exit 0
+            fi
+            sleep_sec=$((attempt * 15))
+            echo "HuggingFace download attempt $attempt failed; retrying in ${sleep_sec}s..."
+            sleep "$sleep_sec"
+          done
+          exit 1
+
       - name: Start test infrastructure
         run: docker compose -f docker-compose.test.yml up -d
 
@@ -283,6 +323,11 @@ jobs:
 
       - name: Run ChromaDB benchmark
         working-directory: ./backend
+        env:
+          HF_HUB_OFFLINE: "1"
+          EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+          EMBEDDING_DIM: "768"
+          EMBEDDING_ACTIVE_VERSION: v2
         run: |
           DATABASE_URL=postgresql://agentium:agentium@localhost:5432/agentium_test \
           REDIS_URL=redis://localhost:6379/1 \
@@ -306,10 +351,16 @@ jobs:
           PYTHONPATH=${{ github.workspace }} \
           python tests/load/seed_db.py
         env:
+          HF_HUB_OFFLINE: "1"
           TESTING: "true"
 
       - name: Start backend server for load test
         working-directory: ./backend
+        env:
+          HF_HUB_OFFLINE: "1"
+          EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+          EMBEDDING_DIM: "768"
+          EMBEDDING_ACTIVE_VERSION: v2
         run: |
           DATABASE_URL=postgresql://agentium:agentium@localhost:5432/agentium_test \
           REDIS_URL=redis://localhost:6379/1 \
