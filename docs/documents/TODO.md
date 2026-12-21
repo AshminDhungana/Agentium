@@ -82,7 +82,7 @@ Sections:    22/24 complete (minor polish in 8.2.14, 9.1) | 1 partial (19) | 1 a
 
 ### 2. Section 24 Sprint Plan & Dependency Graph
 
-> **Critical Path**: `24.1 → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8 → 24.9` *(Audio-first timing locks `24.4 → 24.5` clip durations; `24.8` studio canvas develops in parallel after `24.3` schema locks)*
+> **Critical Path**: `24.1 → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8 → 24.9` *(Audio-first timing locks `24.4 → 24.5` clip durations; work Section 24 tasks top-to-bottom in listed sequential order — verification tasks `24.9.1`–`24.9.5` are interleaved immediately after the tasks they verify)*
 
 | Sprint | Focus | Tasks | Effort | Status | Target |
 |--------|-------|-------|--------|--------|--------|
@@ -116,8 +116,14 @@ graph LR
     S24_5 --> S24_6 & S24_8
     S24_6 --> S24_7 & S24_8
     S24_7 --> S24_8
-    S24_8 --> S24_9[24.9: E2E Tests]
+    S24_1 & S24_2 --> V2491[24.9.1: Provider/Cost Tests]
+    S24_3 & S24_4 & S24_5 & S24_8 --> V2492[24.9.2: Storyboard/Patch Tests]
+    S24_6 & S24_7 --> V2493[24.9.3: FFmpeg/Stream Tests]
+    S24_3 --> V2494[24.9.4: Crash/Critic/WS Tests]
+    S24_8 --> V2495[24.9.5: Frontend/E2E Tests]
 ```
+
+> **Verification interleaving**: Tasks `24.9.1`–`24.9.4` execute inline within sprints `24.2`, `24.3`, `24.7`, and `24.8`; the `24.9` row above tracks task IDs, not a separate late phase. `24.9.5` remains the final verification task after `24.8`. Task-level `Depends` in the detailed list is authoritative.
 
 ---
 
@@ -1179,11 +1185,13 @@ graph TD
 ## 24. Autonomous Video & Audio Generation System
 
 > **Status**: 🟡 In Progress (`2/45` done, `3/45` in progress, `40/45` ready) | **Owner**: `@video-team`
+> **Execution Order**: Work tasks strictly top-to-bottom; every task appears after its `Depends` prerequisites. Verification tasks `24.9.1`–`24.9.5` are interleaved immediately after the tasks they verify.
+> **Pre-flight**: Complete open P0 tasks `19.5.1` (needed by `24.8.6`) and `19.5.3` (needed by the `24.5` subsection and `24.5.6`/`24.7.1`) before reaching those tasks. Remaining `9.1` test-infrastructure cleanup is non-blocking for `24.2.1`.
 > **Depends on**: Sections 1.4 (Storage), 3.2 (Migrations), 4.1/4.3 (API & Middleware), 5 (Model Provider), 6–7 (Agents, Critics & Guard), 9 (Chat), 12 (Frontend), 13 (WebSocket), 15 (Voice & Whisper), 19.5 (Path & Input Safety), 20 (Celery), 21.3 (Budget)
 > **Files**: `docker-compose.yml`, `backend/celery_app.py`, `backend/core/security_middleware.py`, `backend/models/entities/user_config.py`, `backend/models/entities/video_project.py`, `backend/models/schemas/video_schema.py`, `backend/services/model_provider.py`, `backend/services/api_key_manager.py`, `backend/services/audio_service.py`, `backend/services/media_interceptor.py`, `backend/services/video_service.py`, `backend/services/video_editor_service.py`, `backend/services/video_director_service.py`, `backend/services/chat_service.py`, `backend/services/whisper_cpp_service.py`, `backend/api/routes/video_routes.py`, `backend/api/routes/models.py`, `backend/api/routes/files.py`, `backend/api/routes/websocket.py`, `backend/tools/_workspace.py`, `frontend/src/pages/ModelsPage.tsx`, `frontend/src/pages/VideoStudioPage.tsx`, `frontend/src/components/models/ModelConfigForm.tsx`, `frontend/src/components/studio/`, `frontend/src/components/chat/ModelGuidanceCard.tsx`, `frontend/src/components/chat/VideoGenerationCard.tsx`, `frontend/src/components/chat/VideoPlayerCard.tsx`, `frontend/src/components/layout/navConfig.ts`, `frontend/src/App.tsx`, `frontend/src/services/videoApi.ts`
 
 <details>
-<summary>Section 24 Subsection Breakdown & Internal Dependency Graph (45 tasks across 9 sprints)</summary>
+<summary>Section 24 Subsection Breakdown & Internal Dependency Graph (45 tasks across 9 sprints; 24.9 verification tasks interleaved after their dependencies)</summary>
 
 | Subsection | Total | Done | In Progress | Ready | % Done |
 |------------|-------|------|-------------|-------|--------|
@@ -1215,7 +1223,11 @@ graph TD
     24.8.4 --> 24.8
     24.8.6 --> 24.8
     24.8.7 --> 24.8
-    24.8 --> 24.9
+    24.2.5 --> 24.9.1
+    24.3.5 --> 24.9.4
+    24.7.3 --> 24.9.3
+    24.8.6 --> 24.9.2
+    24.8.7 --> 24.9.5
 ```
 
 </details>
@@ -1233,6 +1245,7 @@ graph TD
   - [ ] **24.2.3** `[P0 · S · @frontend]` — Missing-model guidance card: Create reusable `ModelGuidanceCard` (`frontend/src/components/chat/ModelGuidanceCard.tsx`) displaying missing modalities and deep-linking directly to `/models?modality=video` or `/models?modality=audio` *(Depends: `24.1.5`, `24.2.2`)*
   - [ ] **24.2.4** `[P1 · M · @backend]` — Asset attachment ingestion & payload limit alignment: Align `PayloadSizeLimitMiddleware` (`security_middleware.py:43–48`) with `files.py`'s `MAX_FILE_SIZE` (50MB) and add `/api/v1/videos/` payload limit; validate uploaded reference images (character sheets, start/end keyframes), audio/video clips, and scripts with magic-byte checks and `ffprobe` metadata extraction *(Depends: `4.3`, `9.1`, `24.2.1` | Blocks: `24.3`, `24.5`)*
   - [ ] **24.2.5** `[P0 · S · @backend]` — Pre-flight cost & budget gate: Estimate total USD cost (clip count × model rate + TTS chars + BGM) against `DAILY_TOKEN_BUDGET_USD` and `UserModelConfig.monthly_budget_usd`; emit `StructuredInputCard` confirmation via `ChatService.send_structured_card` before multi-scene spend above threshold *(Depends: `5.4`, `21.3.1`, `24.1.4` | Blocks: `24.3`)*
+  - [ ] **24.9.1** `[P1 · M · @qa, @backend]` — Unit tests for provider capability/auth-header/`_normalize_provider` fixes, `user_has_video_audio_models()`, pre-flight cost gate, and missing-model fallback paths *(Depends: `24.1.3`, `24.1.4`, `24.2.2`, `24.2.5`)*
 
 - [ ] **24.3 — Persistent Studio Schema, Video Director Agent & Storyboard Engine** *(Sprint `24.3` · P0 · Effort: XL · Depends: `3.2`, `6.1`–`6.3`, `7.3`, `20.1`, `24.2` | Blocks: `24.4`, `24.5`, `24.8.2`, `24.8.6`)*
   - [ ] **24.3.1** `[P0 · M · @backend]` — Durable `VideoProject`, `VideoScene` & `VideoAsset` models + Alembic migration: Persist storyboard graph (`graph_version`), per-scene status, provider `job_id`, deterministic seeds, cached paths, and spend in PostgreSQL (`backend/models/entities/video_project.py`) so worker restarts, page reloads, and single-scene re-renders survive cleanly *(Depends: `3.2`, `24.1.1` | Blocks: `24.3.2`–`24.3.5`, `24.5.5`, `24.8.4`)*
@@ -1240,6 +1253,7 @@ graph TD
   - [ ] **24.3.3** `[P0 · XL · @backend, @agents]` — Storyboard & shot-splitting decomposition engine (`video_director_service.py`): Decompose prompt, script, and uploaded assets into a multi-scene graph of 4s–15s shots matched to provider duration buckets, audio mode (`tts_plus_bgm` / `native_video_audio` / `hybrid_ducked`), and **Identity Vault** character/style anchors *(Depends: `24.3.1`, `24.3.2` | Blocks: `24.3.4`, `24.4`, `24.5`)*
   - [ ] **24.3.4** `[P0 · M · @backend]` — Versioned storyboard & node-graph schema (`backend/models/schemas/video_schema.py`): Typed Pydantic v2 contract for scenes, character/style reference sheets, start/end keyframe ports, camera motion, narration, SFX cues, transitions, and `graph_version` for RFC 6902 JSON Patch sync *(Depends: `24.3.1`, `24.3.3` | Blocks: `24.5`, `24.8.2`, `24.8.6`)*
   - [ ] **24.3.5** `[P1 · L · @backend, @frontend]` — Cross-process WebSocket event streaming via Redis `PUBLISH`: Add `publish_event()` to `ConnectionManager` (`websocket.py:334–359`, which currently only iterates in-process `active_connections`) + project-room `ws:room:video:{project_id}` subscription in `_listen_pubsub` so Celery workers emit `video_storyboard_update`, `video_scene_status`, `video_render_progress`, `video_generation_complete`, and `video_generation_failed` reliably *(Depends: `13.1`–`13.3`, `24.3.1`, `24.3.4` | Blocks: `24.8.2`, `24.8.6`, `24.8.7`)*
+  - [ ] **24.9.4** `[P1 · M · @qa, @backend]` — Celery crash-recovery, critic gate & WebSocket integration tests: Verify per-scene DB checkpoint resume after simulated worker kill, `PlanCriticAgent`/`ConstitutionalGuard` rejection handling, and Redis Pub/Sub `video_*` streaming (`pytest-asyncio`) *(Depends: `13.2`, `24.3.1`, `24.3.2`, `24.3.5`)*
 
 - [ ] **24.4 — Audio-First Synthesis, Alignment & Normalization Pipeline** *(Sprint `24.4` · P1 · Effort: L · Depends: `5.2`, `15.2`, `24.1.2`, `24.3.4` | Blocks: `24.5.1`, `24.6`)*
   - [ ] **24.4.1** `[P1 · M · @backend, @audio]` — Multi-provider voiceover synthesis & `AudioService` fixes (`audio_service.py`): Fix `_get_openai_api_key()` (`ProviderType.OPENAI` casing + non-existent `get_decrypted_api_key()`), replace missing `librosa`/`soundfile` conversion with `ffmpeg` subprocess, and add `ELEVENLABS`, `OPENAI_TTS`, `KOKORO`, `EDGE_TTS` adapters with per-scene voice selection and native word/character timestamp capture (`ElevenLabs /with-timestamps`, `edge-tts` `WordBoundary` `SubMaker`) *(Depends: `15.2`, `24.1.2` | Blocks: `24.4.2`, `24.6.4`)*
@@ -1266,6 +1280,7 @@ graph TD
   - [ ] **24.7.1** `[P1 · M · @backend]` — Host workspace & dual-backend artifact persistence (`_workspace.py`, `storage_service.py`): Add project-scoped `videos/<project_id>/` helper in `_workspace.py` persisting deliverables to `/host_home/agentium-workspace/videos/<project_id>/` with strict `Path.resolve()` containment (`19.5.3`), Windows/Linux path normalization, and optional S3/MinIO sync *(Depends: `1.4`, `19.5.3`, `24.6.5` | Blocks: `24.7.2`)*
   - [ ] **24.7.2** `[P1 · S · @backend]` — Versioned `project_manifest.json` export: Write complete provenance manifest (schema version, model IDs, seeds, prompts, cost breakdown, asset hashes) paired with `VideoProject` DB state for deterministic replay/remix *(Depends: `24.3.4`, `24.6.5` | Blocks: `24.7.3`)*
   - [ ] **24.7.3** `[P1 · M · @backend]` — Authenticated HTTP `206 Partial Content` streaming endpoint: Serve `/api/v1/videos/{project_id}/stream/{filename}` (and `files.py` range support) with byte-range seeking (`Accept-Ranges: bytes`), `ETag`/`Cache-Control`, owner/admin RBAC, and S3 presigned URL redirect fallback *(Depends: `1.4`, `4.1`, `24.7.1` | Blocks: `24.8.7`)*
+  - [ ] **24.9.3** `[P1 · L · @qa, @backend]` — FFmpeg & streaming integration tests: Dockerized FFmpeg tests for silent-clip `anullsrc` guard, `xfade`/`acrossfade` offset math, EBU R128 `loudnorm` + `sidechaincompress` ducking, SRT burn-in, `+faststart` atom check, and HTTP 206 range streaming *(Depends: `24.6`, `24.7.3`)*
 
 - [ ] **24.8 — Frontend: Visual Studio Canvas (`@xyflow/react`) & Agent Chat Dock** *(Sprint `24.8` · P0 · Effort: XL · Depends: `12.1`, `13.1`, `19.5.1`, `24.3.5`, `24.6.5`, `24.7.3` | Blocks: `24.9.5`)*
   - [ ] **24.8.1** `[P0 · S · @frontend]` — Register `/studio` route with `Clapperboard` icon under `Workspace` in `navConfig.ts` & `App.tsx`, including a non-blocking readiness banner/redirect helper to `/models` if video/audio providers are absent *(Depends: `12.1` | Blocks: `24.8.2`)*
@@ -1278,11 +1293,9 @@ graph TD
   - [ ] **24.8.4** `[P1 · L · @frontend]` — Isolated single-scene & audio re-generation: Re-render individual Scene or Audio nodes without regenerating unchanged nodes, invalidating only downstream `StitchNode` output *(Depends: `24.3.1`, `24.5.5`, `24.8.2`)*
   - [ ] **24.8.5** `[P0 · L · @frontend]` — Bottom-docked `VideoDirectorAgent` chat panel: Collapsible studio chat dock bound to project-scoped WebSocket events (`video_project_id`), isolated from main Head-of-Council chat history *(Depends: `9.3`, `13.1`, `24.3.2` | Blocks: `24.8.6`)*
   - [ ] **24.8.6** `[P0 · XL · @backend, @frontend]` — Bidirectional RFC 6902 JSON Patch state sync & sanitizer safety: Debounced position diffs + immediate structural/prompt patches (`UI → Agent`) and atomic agent patches (`Agent → UI`) guarded by `graph_version` optimistic locking and active-field edit locks; scope `InputSanitizationMiddleware` (`security_middleware.py:33–38`) so its `on\w+\s*=` regex doesn't corrupt JSON prompts or patch payloads *(Depends: `19.5.1`, `24.3.5`, `24.8.2`, `24.8.5`)*
-  - [ ] **24.8.7** `[P1 · M · @frontend]` — In-Chat video cards & CI-gate compliance: Create `VideoGenerationCard.tsx` (stage progress, scene thumbnails, live cost) and `VideoPlayerCard.tsx` (inline HTML5 range-streamed video + poster + "Open in Studio" link) in `frontend/src/components/chat/`, passing `lint:dark-guard` and `axe-core` a11y checks *(Depends: `9.3`, `24.2.1`, `24.7.3`)*
-
-- [ ] **24.9 — End-to-End Orchestration, Resilience & Verification** *(Sprint `24.9` · P1 · Effort: L · Depends: All `24.1`–`24.8`)*
-  - [ ] **24.9.1** `[P1 · M · @qa, @backend]` — Unit tests for provider capability/auth-header/`_normalize_provider` fixes, `user_has_video_audio_models()`, pre-flight cost gate, and missing-model fallback paths *(Depends: `24.1.3`, `24.1.4`, `24.2.2`, `24.2.5`)*
   - [ ] **24.9.2** `[P1 · M · @qa, @backend]` — Unit & property-based tests for storyboard decomposition, audio-first shot-splitting, bounded frame chaining (max 2–3 hops before re-anchor), and RFC 6902 JSON Patch version conflicts *(Depends: `24.3.3`, `24.4.2`, `24.5.3`, `24.8.6`)*
-  - [ ] **24.9.3** `[P1 · L · @qa, @backend]` — FFmpeg & streaming integration tests: Dockerized FFmpeg tests for silent-clip `anullsrc` guard, `xfade`/`acrossfade` offset math, EBU R128 `loudnorm` + `sidechaincompress` ducking, SRT burn-in, `+faststart` atom check, and HTTP 206 range streaming *(Depends: `24.6`, `24.7.3`)*
-  - [ ] **24.9.4** `[P1 · M · @qa, @backend]` — Celery crash-recovery, critic gate & WebSocket integration tests: Verify per-scene DB checkpoint resume after simulated worker kill, `PlanCriticAgent`/`ConstitutionalGuard` rejection handling, and Redis Pub/Sub `video_*` streaming (`pytest-asyncio`) *(Depends: `13.2`, `24.3.1`, `24.3.2`, `24.3.5`)*
+  - [ ] **24.8.7** `[P1 · M · @frontend]` — In-Chat video cards & CI-gate compliance: Create `VideoGenerationCard.tsx` (stage progress, scene thumbnails, live cost) and `VideoPlayerCard.tsx` (inline HTML5 range-streamed video + poster + "Open in Studio" link) in `frontend/src/components/chat/`, passing `lint:dark-guard` and `axe-core` a11y checks *(Depends: `9.3`, `24.2.1`, `24.7.3`)*
   - [ ] **24.9.5** `[P1 · XL · @qa, @frontend]` — Frontend & E2E verification: Vitest unit + `vitest --project a11y` (`axe-core`) tests for `@xyflow/react` studio nodes & chat cards, plus Playwright E2E (`LIVE_STACK=1`) for upload → storyboard → scene edit → isolated re-gen → render playback *(Depends: `24.8`)*
+
+- **24.9 — End-to-End Orchestration, Resilience & Verification** *(Sprint `24.9` · P1 · Effort: L · Depends: per-task `Depends`; `24.9.1`–`24.9.4` are interleaved after their prerequisites, and `24.9.5` depends on `24.8`)*
+  - *(Verification tasks `24.9.1`–`24.9.4` are interleaved above, immediately after the feature tasks they verify; `24.9.5` remains the final verification task after `24.8`. Section 24 can be worked strictly top-to-bottom using per-task `Depends`.)*
