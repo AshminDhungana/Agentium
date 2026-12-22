@@ -15,6 +15,14 @@ class DecisionAction(str, Enum):
     VOTE = "vote"
     DELEGATE = "delegate"
 
+
+class MediaIntent(str, Enum):
+    NONE = "none"
+    VIDEO = "video"
+    AUDIO = "audio"
+    BOTH = "both"
+
+
 @dataclass
 class Decision:
     action: DecisionAction
@@ -24,6 +32,8 @@ class Decision:
     tools_considered: List[str] = field(default_factory=list)
     confidence: float = 0.0
     decision_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    media_intent: MediaIntent = MediaIntent.NONE
+    media_brief: Optional[str] = None
 
 class DecisionEngine:
     """Single structured decision layer used by all agent tiers."""
@@ -119,6 +129,21 @@ class DecisionEngine:
             data = json.loads(args)
         except json.JSONDecodeError:
             return Decision(action=DecisionAction.REPLY, rationale="bad_args", confidence=0.0)
+        raw_media_intent = str(data.get("media_intent") or "none").strip().lower()
+        try:
+            media_intent = MediaIntent(raw_media_intent)
+        except ValueError:
+            media_intent = MediaIntent.NONE
+
+        raw_media_brief = data.get("media_brief")
+        media_brief = (
+            raw_media_brief.strip()
+            if isinstance(raw_media_brief, str) and raw_media_brief.strip()
+            else None
+        )
+        if media_intent is MediaIntent.NONE:
+            media_brief = None
+
         return Decision(
             action=DecisionAction(data.get("action", "reply")),
             rationale=data.get("rationale", ""),
@@ -126,4 +151,6 @@ class DecisionEngine:
             task_brief=data.get("task_brief"),
             tools_considered=data.get("tools_considered", []),
             confidence=float(data.get("confidence", 0.0)),
+            media_intent=media_intent,
+            media_brief=media_brief,
         )
