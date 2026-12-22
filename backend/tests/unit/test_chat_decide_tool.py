@@ -122,7 +122,7 @@ async def test_fallback_to_decision_engine_when_decide_omitted(monkeypatch):
 
     # --- record that the task-creation path was invoked with a delegation action ---
     recorded = {}
-    async def fake_create_task_background(head_agentium_id, decision, prompt, user_id):
+    async def fake_create_task_background(head_agentium_id, decision, prompt, user_id, session_id=None):
         recorded["called"] = True
         recorded["action"] = decision.action
         recorded["head"] = head_agentium_id
