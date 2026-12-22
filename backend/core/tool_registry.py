@@ -1856,6 +1856,8 @@ class ToolRegistry:
             task_brief=None,
             tools_considered=None,
             confidence=None,
+            media_intent=None,
+            media_brief=None,
         ):
             return {"status": "ok", "recorded": True}
 
@@ -1878,6 +1880,25 @@ class ToolRegistry:
                     "type": "array", "items": {"type": "string"},
                 },
                 "confidence": {"type": "number"},
+                "media_intent": {
+                    "type": "string",
+                    "enum": ["none", "video", "audio", "both"],
+                    "description": (
+                        "Media creation intent. Use 'video', 'audio', or 'both' only "
+                        "when the user asks to create/generate video or audio (including "
+                        "from uploaded attachments). Use 'none' for analysis, editing, "
+                        "transcription, or unrelated requests."
+                    ),
+                    "optional": True,
+                },
+                "media_brief": {
+                    "type": "string",
+                    "description": (
+                        "Short description of the requested media creation when "
+                        "media_intent is not 'none'."
+                    ),
+                    "optional": True,
+                },
             },
             authorized_tiers=["0xxxx"],
         )

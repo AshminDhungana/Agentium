@@ -636,6 +636,23 @@ class LLMClient:
                         "type": "array", "items": {"type": "string"},
                     },
                     "confidence": {"type": "number"},
+                    "media_intent": {
+                        "type": "string",
+                        "enum": ["none", "video", "audio", "both"],
+                        "description": (
+                            "Media creation intent. Use 'video', 'audio', or 'both' only "
+                            "when the user asks to create/generate video or audio "
+                            "(including from uploaded attachments). Use 'none' for "
+                            "analysis, editing, transcription, or unrelated requests."
+                        ),
+                    },
+                    "media_brief": {
+                        "type": ["string", "null"],
+                        "description": (
+                            "Short description of the requested media creation when "
+                            "media_intent is not 'none'."
+                        ),
+                    },
                 },
                 "required": ["action", "rationale", "confidence"],
             },
@@ -660,6 +677,11 @@ class LLMClient:
             "execution work is requested. Use `reply` for questions, chit-chat, or when "
             "uncertain. Available tools: "
             + ", ".join(t.get("function", {}).get("name", "?") for t in (available_tools or []))
+            + " Also classify media_intent ('none'|'video'|'audio'|'both') and, when "
+            "not 'none', media_brief: use video/audio/both only when the user asks "
+            "to create/generate video or audio (from the prompt or uploaded "
+            "attachments); use none for analysis, editing, transcription, or "
+            "unrelated requests."
         )
         return await self.generate_with_tools(
             agent,
