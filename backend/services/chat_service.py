@@ -19,7 +19,12 @@ from backend.services.reincarnation_service import reincarnation_service
 from backend.services.clarification_service import clarification_service
 from backend.services.model_provider import ModelService
 from backend.services.media_interceptor import MediaInterceptor
-from backend.services.decision_engine import Decision, DecisionEngine, DecisionAction
+from backend.services.decision_engine import (
+    Decision,
+    DecisionEngine,
+    DecisionAction,
+    MediaIntent,
+)
 from backend.core.llm_client import LLMClient
 from backend.models.entities.user_config import ConnectionStatus
 from backend.models.entities.chat_message import ChatMessage as ChatMsg
@@ -301,6 +306,8 @@ class ChatService:
                     "task_id": gov_result.get("task_id"),
                     "agent_spawned": gov_result.get("agentium_id"),
                     "reincarnated": False,
+                    "media_intent": "none",
+                    "media_brief": None,
                 }
             except Exception as gov_exc:
                 logger.error(f"Governance command execution failed: {gov_exc}")
@@ -442,6 +449,15 @@ Address the Sovereign respectfully. If they issue a command that requires execut
             "(reply/create_task/delegate/dispatch_task) in the same turn as your reply."
         )
 
+        full_prompt += (
+            "\n\nMEDIA INTENT CLASSIFICATION — when the Sovereign asks to create or "
+            "generate video or audio (including from uploaded attachments such as "
+            "images or scripts), set `media_intent` to 'video', 'audio', or 'both' "
+            "and provide a concise `media_brief`. Otherwise set `media_intent` to "
+            "'none'. Do NOT flag analysis, editing, transcription, or discussion of "
+            "existing media as creation intent."
+        )
+
         # Switch to tool-aware generation so the Head agent can call deep_think
         # and any other registered tool during conversational turns.
         # generate_with_agent_tools() returns the same dict shape as
@@ -537,6 +553,33 @@ Address the Sovereign respectfully. If they issue a command that requires execut
         # Release the per-request chat context used by the full-history tools.
         clear_chat_request()
 
+        # ── Classify routing + media intent from the same-turn decide call ─────
+        decision = ChatService.classify_action_from_result(result)
+        # Fallback: the model may not have emitted the `decide` tool call
+        # (tool_choice is "auto"). Defaulting to REPLY would silently drop task
+        # creation for a real execution request, so run the deterministic
+        # decision to be safe.
+        if decision.action is DecisionAction.REPLY and decision.rationale == "no_decide_tool_call":
+            try:
+                decision = await DecisionEngine().decide(head, message, db)
+            except Exception as _fb_exc:
+                logger.warning(f"[ChatService] fallback decision failed: {_fb_exc}")
+                decision = Decision(
+                    action=DecisionAction.REPLY,
+                    rationale="decide_fallback_error",
+                    confidence=0.0,
+                )
+
+        media_intent_raw = getattr(decision, "media_intent", MediaIntent.NONE)
+        media_intent = (
+            media_intent_raw.value
+            if isinstance(media_intent_raw, MediaIntent)
+            else str(media_intent_raw or "none")
+        )
+        if media_intent not in ("video", "audio", "both"):
+            media_intent = "none"
+        media_brief = getattr(decision, "media_brief", None) if media_intent != "none" else None
+
         # ── Background summarization (Layer 2) ─────────────────────────────────
         # Condense overflow turns into a rolling summary for future turns. Runs
         # fire-and-forget so it never blocks the user-facing response.
@@ -571,6 +614,8 @@ Address the Sovereign respectfully. If they issue a command that requires execut
                         [],
                         conversation_id=conversation_id,
                         session_id=session_id,
+                        media_intent=media_intent,
+                        media_brief=media_brief,
                         # NOTE: db session automatically closed after request in production.
                         # Tests override get_fresh_db to share a session — only there
                         # is the passed session still usable when the task runs.
@@ -598,18 +643,6 @@ Address the Sovereign respectfully. If they issue a command that requires execut
         #    tool call), but the actual task creation + deliberation startup is
         #    handed off to a fire-and-forget background task so message_end is not
         #    blocked. The real status arrives via the `task_created` WS event.
-        decision = ChatService.classify_action_from_result(result)
-
-        # Fallback: the model may not have emitted the `decide` tool call (tool_choice
-        # is "auto"). Defaulting to REPLY would silently drop task creation for a real
-        # execution request, so run the deterministic decision to be safe.
-        if decision.action is DecisionAction.REPLY and decision.rationale == "no_decide_tool_call":
-            try:
-                decision = await DecisionEngine().decide(head, message, db)
-            except Exception as _fb_exc:
-                logger.warning(f"[ChatService] fallback decision failed: {_fb_exc}")
-                decision = Decision(action=DecisionAction.REPLY, rationale="decide_fallback_error", confidence=0.0)
-
         _delegate_actions = (
             DecisionAction.CREATE_TASK,
             DecisionAction.DISPATCH_TASK,
@@ -690,7 +723,9 @@ Progress: {task_progress or 'N/A'}%"""
                         "lineage": lineage_info,
                         "predecessor_context": predecessor_context if predecessor_context.get("has_predecessor") else None,
                         "task_created": task_info.get("created"),
-                        "task_id": task_info.get("task_id")
+                        "task_id": task_info.get("task_id"),
+                        "media_intent": media_intent,
+                        "media_brief": media_brief,
                     }
 
         return {
@@ -701,7 +736,9 @@ Progress: {task_progress or 'N/A'}%"""
             "task_created": task_info.get("created"),
             "task_id": task_info.get("task_id"),
             "reincarnated": False,
-            "consultation": consultation_result if consultation_result else None
+            "consultation": consultation_result if consultation_result else None,
+            "media_intent": media_intent,
+            "media_brief": media_brief,
         }
 
     @staticmethod
@@ -942,6 +979,8 @@ Progress: {task_progress or 'N/A'}%"""
         media_urls: list,
         conversation_id: Optional[str] = None,
         session_id: Optional[str] = None,
+        media_intent: str = "none",
+        media_brief: Optional[str] = None,
         db: Session = None,  # Passed from process_message; only usable in tests
     ) -> None:
         """
@@ -991,7 +1030,16 @@ Progress: {task_progress or 'N/A'}%"""
             if not use_passed_db:
                 db.close()
         await ChatService._persist_head_turn_background(
-            user_id, content, agent_id, model, media_urls, conversation_id=conversation_id, session_id=session_id, db=db if use_passed_db else None
+            user_id,
+            content,
+            agent_id,
+            model,
+            media_urls,
+            conversation_id=conversation_id,
+            session_id=session_id,
+            media_intent=media_intent,
+            media_brief=media_brief,
+            db=db if use_passed_db else None,
         )
 
     @staticmethod
@@ -1003,6 +1051,8 @@ Progress: {task_progress or 'N/A'}%"""
         media_urls: list,
         conversation_id: Optional[str] = None,
         session_id: Optional[str] = None,
+        media_intent: str = "none",
+        media_brief: Optional[str] = None,
         db: Session = None,  # Passed from _media_and_persist_background if using shared session
     ) -> None:
         """Persist the Head-of-Council turn + media rewrite off the critical path."""
@@ -1022,6 +1072,8 @@ Progress: {task_progress or 'N/A'}%"""
                     "agent_id": agent_id,
                     "model": model,
                     "media_urls": media_urls or [],
+                    "media_intent": media_intent,
+                    "media_brief": media_brief,
                 },
             ))
             db.commit()
