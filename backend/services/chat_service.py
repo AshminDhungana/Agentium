@@ -1088,7 +1088,8 @@ Progress: {task_progress or 'N/A'}%"""
         head: HeadOfCouncil,
         prompt: str,
         response: str,
-        db: Session
+        db: Session,
+        attachments: Optional[List[dict]] = None,
     ) -> Dict[str, Any]:
         """
         Standalone path: make a fresh Decision via the DecisionEngine (its own LLM
@@ -1096,10 +1097,28 @@ Progress: {task_progress or 'N/A'}%"""
         hot path uses classify_action_from_result + create_task_from_decision
         instead, so it performs zero extra LLM calls.
         """
-        from backend.services.decision_engine import DecisionEngine
+        decision_message = prompt
+        if attachments:
+            descriptors = []
+            for att in attachments:
+                name = att.get("name") or att.get("original_name") or "unknown"
+                mime = att.get("type") or "application/octet-stream"
+                size = att.get("size") or 0
+                descriptors.append(f"- {name} ({mime}, {size} bytes)")
+            decision_message = (
+                f"{prompt}\n\n[Uploaded attachments — metadata only]\n"
+                + "\n".join(descriptors)
+            )
 
-        decision = await DecisionEngine().decide(head, prompt, db)
-        return await ChatService.create_task_from_decision(head, decision, prompt, db)
+        decision = await DecisionEngine().decide(head, decision_message, db)
+        task_info = await ChatService.create_task_from_decision(head, decision, prompt, db)
+        task_info["media_intent"] = (
+            decision.media_intent.value
+            if isinstance(decision.media_intent, MediaIntent)
+            else "none"
+        )
+        task_info["media_brief"] = decision.media_brief
+        return task_info
 
     @staticmethod
     async def log_interaction(

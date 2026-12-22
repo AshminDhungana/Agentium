@@ -71,6 +71,8 @@ class ChatResponse(BaseModel):
     context_compressed: bool = False
     raw_turn_count: int = 0
     estimated_tokens: int = 0
+    media_intent: str = "none"
+    media_brief: Optional[str] = None
 
 
 def _enrich_with_persona(message: str, persona: Optional[str]) -> str:
@@ -524,6 +526,8 @@ async def send_message(
             "estimated_tokens": response.get("estimated_tokens", 0),
             "task_created": response.get("task_created", False),
             "task_id": response.get("task_id"),
+            "media_intent": response.get("media_intent", "none"),
+            "media_brief": response.get("media_brief"),
         }
     )
     db.add(agent_msg)
@@ -545,6 +549,8 @@ async def send_message(
         context_compressed=response.get("context_compressed", False),
         raw_turn_count=response.get("raw_turn_count", 0),
         estimated_tokens=response.get("estimated_tokens", 0),
+        media_intent=response.get("media_intent", "none"),
+        media_brief=response.get("media_brief"),
     )
 
 
@@ -720,7 +726,9 @@ async def _stream_response(
         full_text = "".join(full_response)
         # Use original message (without file content) for task analysis
         # to avoid false-positive task creation from extracted PDF keywords.
-        task_info = await ChatService.analyze_for_task(head, chat_msg.message, full_text, db)
+        task_info = await ChatService.analyze_for_task(
+            head, chat_msg.message, full_text, db, attachments=attachments
+        )
 
         summary_text = ""
         detail_text = ""
@@ -766,9 +774,9 @@ async def _stream_response(
         message_id = str(uuid.uuid4())
 
         if use_envelope:
-            yield f"data: {json.dumps({'type': 'complete', 'stream_id': stream_id, 'seq': seq, 'content': full_text, 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id}})}\n\n"
+            yield f"data: {json.dumps({'type': 'complete', 'stream_id': stream_id, 'seq': seq, 'content': full_text, 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id, 'media_intent': task_info.get('media_intent', 'none'), 'media_brief': task_info.get('media_brief')}})}\n\n"
         else:
-            yield f"data: {json.dumps({'type': 'complete', 'content': '', 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id}})}\n\n"
+            yield f"data: {json.dumps({'type': 'complete', 'content': '', 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id, 'media_intent': task_info.get('media_intent', 'none'), 'media_brief': task_info.get('media_brief')}})}\n\n"
 
         await ChatService.log_interaction(agent_id, chat_msg.message, full_text, config_id, db)
 
@@ -814,6 +822,8 @@ async def _stream_response(
                         "model": model_name,
                         "task_created": task_info.get("created", False),
                         "task_id": task_info.get("task_id"),
+                        "media_intent": task_info.get("media_intent", "none"),
+                        "media_brief": task_info.get("media_brief"),
                     },
                 ))
                 
