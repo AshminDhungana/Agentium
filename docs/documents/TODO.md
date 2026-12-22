@@ -1184,7 +1184,7 @@ graph TD
 
 ## 24. Autonomous Video & Audio Generation System
 
-> **Status**: 🟡 In Progress (`2/45` done, `3/45` in progress, `40/45` ready) | **Owner**: `@video-team`
+> **Status**: 🟡 In Progress (`3/45` done, `3/45` in progress, `39/45` ready) | **Owner**: `@video-team`
 > **Execution Order**: Work tasks strictly top-to-bottom; every task appears after its `Depends` prerequisites. Verification tasks `24.9.1`–`24.9.5` are interleaved immediately after the tasks they verify.
 > **Pre-flight**: Complete open P0 tasks `19.5.1` (needed by `24.8.6`) and `19.5.3` (needed by the `24.5` subsection and `24.5.6`/`24.7.1`) before reaching those tasks. Remaining `9.1` test-infrastructure cleanup is non-blocking for `24.2.1`.
 > **Depends on**: Sections 1.4 (Storage), 3.2 (Migrations), 4.1/4.3 (API & Middleware), 5 (Model Provider), 6–7 (Agents, Critics & Guard), 9 (Chat), 12 (Frontend), 13 (WebSocket), 15 (Voice & Whisper), 19.5 (Path & Input Safety), 20 (Celery), 21.3 (Budget)
@@ -1196,7 +1196,7 @@ graph TD
 | Subsection | Total | Done | In Progress | Ready | % Done |
 |------------|-------|------|-------------|-------|--------|
 | 24.1 Model Provider Infrastructure | 5 | 2 | 3 | 0 | 40% |
-| 24.2 Chat Intent, Cost Gate & Assets | 5 | 0 | 0 | 5 | 0% |
+| 24.2 Chat Intent, Cost Gate & Assets | 5 | 1 | 0 | 4 | 20% |
 | 24.3 DB Schema, Director Agent & Storyboard | 5 | 0 | 0 | 5 | 0% |
 | 24.4 Audio-First Synthesis & Normalization | 4 | 0 | 0 | 4 | 0% |
 | 24.5 Keyframes, Consistency & Video Gen | 6 | 0 | 0 | 6 | 0% |
@@ -1204,7 +1204,7 @@ graph TD
 | 24.7 Host Storage, Manifest & Range Stream | 3 | 0 | 0 | 3 | 0% |
 | 24.8 Frontend Studio (`@xyflow/react`) & Dock | 7 | 0 | 0 | 7 | 0% |
 | 24.9 Resilience, A11y & E2E Verification | 5 | 0 | 0 | 5 | 0% |
-| **TOTAL** | **45** | **2** | **3** | **40** | **4%** |
+| **TOTAL** | **45** | **3** | **3** | **39** | **7%** |
 
 ```mermaid
 graph TD
@@ -1240,7 +1240,7 @@ graph TD
   - [/] **24.1.5** `[P1 · M · @frontend]` — `ModelsPage.tsx`, `ModelConfigForm.tsx` & `ModelCard.tsx` media provider UX: Modality filter tabs & provider metadata committed (`2b0327aa`); **remaining**: add provider-specific `extra_params` fields (default aspect ratio, max clip duration, ElevenLabs `voice_id`, TTS speed, ComfyUI workflow JSON template) wired to `ModelConfigCreate`/`Update` and Studio readiness badge *(Depends: `12.1`, `24.1.1`–`24.1.3`)*
 
 - [ ] **24.2 — Chat Intent Detection, Pre-Flight Cost & Model Verification Gate** *(Sprint `24.2` · P0 · Effort: M · Depends: `9.1`, `24.1.3` | Blocks: `24.3`, `24.8.7`)*
-  - [ ] **24.2.1** `[P0 · M · @backend]` — Media intent detection in `ChatService`: Classify incoming chat prompts and uploaded attachments for video/audio creation intent (`backend/services/chat_service.py`) without interfering with `GovernanceCommandService` fast-path *(Depends: `9.1` | Blocks: `24.3`)*
+  - [x] **24.2.1** `[P0 · M · @backend]` — Media intent detection in `ChatService`: Classify incoming chat prompts and uploaded attachments for video/audio creation intent (`backend/services/chat_service.py`) without interfering with `GovernanceCommandService` fast-path — *`decide`-tool `media_intent`/`media_brief` + ChatService/API metadata exposure; 36 focused unit tests pass; commits `fca48486`..`9781e62a`* *(Depends: `9.1` | Blocks: `24.3`)*
   - [ ] **24.2.2** `[P0 · S · @backend]` — Model & capability pre-check gate: Call `user_has_video_audio_models(db, user_id)` (handling UUID + `"sovereign"` + `NULL` configs) before spawning tasks; fail-fast with structured missing-modality metadata (video / audio / optional keyframe image) *(Depends: `24.1.3` | Blocks: `24.3`)*
   - [ ] **24.2.3** `[P0 · S · @frontend]` — Missing-model guidance card: Create reusable `ModelGuidanceCard` (`frontend/src/components/chat/ModelGuidanceCard.tsx`) displaying missing modalities and deep-linking directly to `/models?modality=video` or `/models?modality=audio` *(Depends: `24.1.5`, `24.2.2`)*
   - [ ] **24.2.4** `[P1 · M · @backend]` — Asset attachment ingestion & payload limit alignment: Align `PayloadSizeLimitMiddleware` (`security_middleware.py:43–48`) with `files.py`'s `MAX_FILE_SIZE` (50MB) and add `/api/v1/videos/` payload limit; validate uploaded reference images (character sheets, start/end keyframes), audio/video clips, and scripts with magic-byte checks and `ffprobe` metadata extraction *(Depends: `4.3`, `9.1`, `24.2.1` | Blocks: `24.3`, `24.5`)*
