@@ -9,7 +9,7 @@ from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from backend.core.exceptions import BadRequestError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError, TooLargeError, RateLimitError, InternalServerError, ServiceUnavailableError
-from pydantic import BaseModel, SecretStr, Field, field_validator
+from pydantic import BaseModel, SecretStr, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -23,7 +23,10 @@ from backend.models.entities.user_config import (
 from backend.services.model_provider import (
     ModelService,
     MEDIA_PROVIDER_DEFAULT_MODELS,
+    get_default_modality,
     get_provider_capabilities,
+    get_provider_modalities,
+    provider_supports_modality,
 )
 from backend.services.pricing_sync_service import PricingSyncService
 from backend.models.entities.model_pricing import ModelPricing
@@ -83,6 +86,8 @@ class ModelConfigCreate(BaseModel):
     top_p: Optional[float] = Field(default=1.0, ge=0.0, le=1.0)
     timeout_seconds: int = Field(default=60, ge=5, le=300)
     effort: str = Field(default="none")
+    modality: Optional[str] = None
+    extra_params: Dict[str, Any] = Field(default_factory=dict)
     requests_per_minute: int = Field(default=60, ge=1, le=1000000,
                                             description="Max outbound requests/minute (whole integer)")
     tokens_per_minute: Optional[int] = Field(default=None, ge=1,
@@ -94,6 +99,25 @@ class ModelConfigCreate(BaseModel):
     @classmethod
     def _normalize_provider(cls, v):
         return _coerce_provider_type(v)
+
+    @field_validator('modality', mode='before')
+    @classmethod
+    def _normalize_modality(cls, v):
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
+    @model_validator(mode='after')
+    def _resolve_modality(self):
+        if self.modality is None:
+            self.modality = get_default_modality(self.provider)
+        elif not provider_supports_modality(self.provider, self.modality):
+            supported = ", ".join(get_provider_modalities(self.provider))
+            raise ValueError(
+                f"Provider {self.provider.value} does not support modality "
+                f"'{self.modality}' (supported: {supported})"
+            )
+        return self
 
     @field_validator('api_base_url', 'local_server_url')
     @classmethod
@@ -124,6 +148,8 @@ class ModelConfigUpdate(BaseModel):
     tokens_per_minute: Optional[int] = Field(default=None, ge=1)
     max_concurrent_requests: Optional[int] = Field(default=None, ge=1)
     effort: Optional[str] = None
+    modality: Optional[str] = None
+    extra_params: Optional[Dict[str, Any]] = None
 
     @field_validator('effort')
     @classmethod
@@ -148,6 +174,8 @@ class ModelConfigResponse(BaseModel):
     max_concurrent_requests: Optional[int] = None
     settings: Dict[str, Any] = Field(default_factory=dict)
     effort: str = "none"
+    modality: str = "text"
+    extra_params: Dict[str, Any] = Field(default_factory=dict)
     last_tested: Optional[str] = None
     total_usage: Dict[str, Any] = Field(default_factory=dict)
 
@@ -338,6 +366,8 @@ def _serialize_config(config: UserModelConfig) -> Dict[str, Any]:
         'tokens_per_minute': config.tokens_per_minute,
         'max_concurrent_requests': config.max_concurrent_requests,
         'effort':        config.effort or 'none',
+        'modality':      config.modality or 'text',
+        'extra_params':  config.extra_params or {},
         'settings': {
             'max_tokens':  config.max_tokens,
             'temperature': config.temperature,
@@ -692,6 +722,8 @@ async def create_config(
         top_p             = config.top_p,
         timeout_seconds   = config.timeout_seconds,
         effort            = config.effort,
+        modality          = config.modality,
+        extra_params      = config.extra_params,
         requests_per_minute = config.requests_per_minute,
         tokens_per_minute   = config.tokens_per_minute,
         max_concurrent_requests = config.max_concurrent_requests,
@@ -841,10 +873,25 @@ async def update_config(
     if not config:
         raise NotFoundError(error="Configuration not found", code="CONFIGURATION_NOT_FOUND")
 
+    normalized_modality = None
+    if updates.modality is not None:
+        normalized_modality = updates.modality.strip().lower()
+        if not provider_supports_modality(config.provider, normalized_modality):
+            supported = ", ".join(get_provider_modalities(config.provider))
+            raise BadRequestError(
+                error=(
+                    f"Provider {config.provider.value} does not support modality "
+                    f"'{normalized_modality}' (supported: {supported})"
+                ),
+                code="INVALID_MODALITY",
+            )
+
     if updates.is_default and not config.is_default:
         db.query(UserModelConfig).filter_by(user_id=user_id, is_default=True).update({"is_default": False})
 
     update_data = updates.model_dump(exclude_unset=True)
+    update_data.pop("modality", None)
+    extra_params = update_data.pop("extra_params", None)
 
     if "api_key" in update_data and update_data["api_key"]:
         raw_key = update_data["api_key"].get_secret_value()
@@ -858,6 +905,13 @@ async def update_config(
             if not value.startswith(('http://', 'https://')):
                 raise BadRequestError(error=f"Invalid URL: {value}", code="INVALID_URL")
         setattr(config, field, value)
+
+    if normalized_modality is not None:
+        config.modality = normalized_modality
+
+    if extra_params is not None:
+        config.extra_params = extra_params
+        flag_modified(config, "extra_params")
 
     if "api_key_encrypted" in update_data:
         config.status = ConnectionStatus.TESTING
