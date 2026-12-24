@@ -1,14 +1,34 @@
 """Tests for Provider Capability Detection (Section 24.1.3)."""
 import pytest
-from backend.models.entities.user_config import ProviderType
+from backend.models.entities.user_config import ProviderType, UserModelConfig
 from backend.services.model_provider import (
     PROVIDER_MODALITIES,
+    IMAGE_CAPABLE_PROVIDERS,
+    NATIVE_AUDIO_PROVIDERS,
+    MEDIA_PROVIDER_DEFAULT_MODELS,
+    ModelService,
+    get_default_modality,
     get_provider_modalities,
     provider_supports_modality,
     get_providers_by_modality,
     get_all_modalities,
     get_provider_capabilities,
 )
+
+MEDIA_FLAG_MATRIX = {
+    ProviderType.LUMA: (False, False),
+    ProviderType.RUNWAY: (False, False),
+    ProviderType.REPLICATE: (True, False),
+    ProviderType.KLING: (False, True),
+    ProviderType.MINIMAX: (False, True),
+    ProviderType.COMFYUI_LOCAL: (True, False),
+    ProviderType.ELEVENLABS: (False, False),
+    ProviderType.OPENAI_TTS: (False, False),
+    ProviderType.KOKORO: (False, False),
+    ProviderType.EDGE_TTS: (False, False),
+    ProviderType.MUSICGEN: (False, False),
+    ProviderType.SUNO: (False, False),
+}
 
 
 class TestProviderCapabilities:
@@ -235,6 +255,71 @@ class TestProviderClassCapabilities:
         from backend.services.model_provider import LocalProvider
         assert hasattr(LocalProvider, "SUPPORTED_MODALITIES")
         assert LocalProvider.SUPPORTED_MODALITIES == ["text"]
+
+
+class TestMediaCapabilitiesAndDefaults:
+    """Tests for Section 24.1.3 media flags, defaults and local provider behavior."""
+
+    @pytest.mark.parametrize(
+        "provider, expected_image, expected_native_audio",
+        [(p, flags[0], flags[1]) for p, flags in MEDIA_FLAG_MATRIX.items()],
+    )
+    def test_media_provider_capability_flags(self, provider, expected_image, expected_native_audio):
+        caps = get_provider_capabilities(provider)
+        assert caps["supports_image"] is expected_image
+        assert caps["supports_native_audio"] is expected_native_audio
+
+    @pytest.mark.parametrize("provider", [ProviderType.OPENAI, ProviderType.ANTHROPIC, ProviderType.LOCAL])
+    def test_text_providers_have_no_extra_media_flags(self, provider):
+        caps = get_provider_capabilities(provider)
+        assert caps["supports_image"] is False
+        assert caps["supports_native_audio"] is False
+
+    def test_comfyui_local_requires_no_api_key(self):
+        caps = get_provider_capabilities(ProviderType.COMFYUI_LOCAL)
+        assert caps["requires_api_key"] is False
+        config = UserModelConfig(provider=ProviderType.COMFYUI_LOCAL)
+        assert config.requires_api_key() is False
+
+    def test_comfyui_local_base_url_resolution(self):
+        default_cfg = UserModelConfig(provider=ProviderType.COMFYUI_LOCAL)
+        assert default_cfg.get_effective_base_url() == "http://localhost:8188"
+
+        api_cfg = UserModelConfig(
+            provider=ProviderType.COMFYUI_LOCAL,
+            api_base_url="http://api:8188",
+        )
+        assert api_cfg.get_effective_base_url() == "http://api:8188"
+
+        local_cfg = UserModelConfig(
+            provider=ProviderType.COMFYUI_LOCAL,
+            local_server_url="http://local:8188",
+            api_base_url="http://api:8188",
+        )
+        assert local_cfg.get_effective_base_url() == "http://local:8188"
+
+    @pytest.mark.parametrize(
+        "provider, expected",
+        [
+            (ProviderType.LUMA, "video"),
+            (ProviderType.ELEVENLABS, "audio"),
+            (ProviderType.OPENAI, "text"),
+            (ProviderType.REPLICATE, "video"),
+            (ProviderType.COMFYUI_LOCAL, "video"),
+            (ProviderType.OPENAI_TTS, "audio"),
+        ],
+    )
+    def test_get_default_modality(self, provider, expected):
+        assert get_default_modality(provider) == expected
+
+    def test_media_default_models_are_curated_lists(self):
+        assert set(MEDIA_PROVIDER_DEFAULT_MODELS) == set(MEDIA_FLAG_MATRIX)
+        for provider in MEDIA_FLAG_MATRIX:
+            models = ModelService._get_default_models(provider)
+            assert models == MEDIA_PROVIDER_DEFAULT_MODELS[provider]
+            assert len(models) > 0
+            assert "model-1" not in models
+            assert "model-2" not in models
 
 
 if __name__ == "__main__":

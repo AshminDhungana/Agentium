@@ -288,6 +288,7 @@ class UserModelConfig(BaseEntity):
         ProviderType.REPLICATE:   "https://api.replicate.com/v1",
         ProviderType.KLING:       "https://api.klingai.com/v1",
         ProviderType.MINIMAX:     "https://api.minimax.chat/v1",
+        ProviderType.COMFYUI_LOCAL: "http://localhost:8188",
 
         # Audio Generation Providers
         ProviderType.ELEVENLABS:  "https://api.elevenlabs.io/v1",
@@ -317,6 +318,13 @@ class UserModelConfig(BaseEntity):
         if self.provider == ProviderType.LOCAL:
             return self.local_server_url or self.api_base_url or settings.OLLAMA_BASE_URL
 
+        if self.provider == ProviderType.COMFYUI_LOCAL:
+            return (
+                self.local_server_url
+                or self.api_base_url
+                or self._DEFAULT_BASE_URLS[ProviderType.COMFYUI_LOCAL]
+            )
+
         if self.api_base_url:
             # Users often paste the full chat endpoint (…/v1/chat/completions).
             # The OpenAI SDK appends /models and /chat/completions to the base
@@ -337,8 +345,9 @@ class UserModelConfig(BaseEntity):
         """Check if this provider requires an API key."""
         no_key_required = [
             ProviderType.LOCAL,
-            ProviderType.KOKORO,     # Local inference
-            ProviderType.EDGE_TTS,   # Free Microsoft service
+            ProviderType.KOKORO,         # Local inference
+            ProviderType.EDGE_TTS,       # Free Microsoft service
+            ProviderType.COMFYUI_LOCAL,  # Local ComfyUI instance
         ]
         return self.provider not in no_key_required
 

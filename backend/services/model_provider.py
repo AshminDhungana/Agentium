@@ -1935,6 +1935,36 @@ PROVIDER_MODALITIES: Dict[ProviderType, List[str]] = {
     ProviderType.SUNO:            ["audio"],
 }
 
+# Providers whose configured models can also produce still/reference images
+# (Identity Vault keyframes, image-to-video references).
+IMAGE_CAPABLE_PROVIDERS = {
+    ProviderType.REPLICATE,
+    ProviderType.COMFYUI_LOCAL,
+}
+
+# Providers whose generated video clips may ship with a native audio track.
+NATIVE_AUDIO_PROVIDERS = {
+    ProviderType.KLING,
+    ProviderType.MINIMAX,
+}
+
+# Curated fallback models for the 12 media providers. Shared with
+# GET /api/v1/models/providers so display and fallback lists cannot drift.
+MEDIA_PROVIDER_DEFAULT_MODELS: Dict[ProviderType, List[str]] = {
+    ProviderType.LUMA: ["ray-2", "ray-1.6", "ray-1.5"],
+    ProviderType.RUNWAY: ["gen-3-alpha", "gen-3-alpha-turbo", "gen-2"],
+    ProviderType.REPLICATE: ["luma/ray-2", "kwaivgi/kling-v1.6", "minimax/video-01"],
+    ProviderType.KLING: ["kling-v1.6", "kling-v1.5", "kling-v1.0"],
+    ProviderType.MINIMAX: ["video-01", "video-01-live"],
+    ProviderType.COMFYUI_LOCAL: ["wan2.1", "ltx-video", "hunyuan-video", "custom"],
+    ProviderType.ELEVENLABS: ["eleven_multilingual_v2", "eleven_turbo_v2", "eleven_flash_v2"],
+    ProviderType.OPENAI_TTS: ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"],
+    ProviderType.KOKORO: ["kokoro-v0.19", "kokoro-v1.0"],
+    ProviderType.EDGE_TTS: ["en-US-AriaNeural", "en-US-GuyNeural", "zh-CN-XiaoxiaoNeural"],
+    ProviderType.MUSICGEN: ["musicgen-large", "musicgen-medium", "musicgen-small", "musicgen-melody"],
+    ProviderType.SUNO: ["chirp-v3", "chirp-v3.5"],
+}
+
 
 def get_provider_modalities(provider: ProviderType) -> List[str]:
     """
@@ -1947,6 +1977,12 @@ def get_provider_modalities(provider: ProviderType) -> List[str]:
         List of supported modalities: "text", "video", "audio"
     """
     return PROVIDER_MODALITIES.get(provider, ["text"])
+
+
+def get_default_modality(provider: ProviderType) -> str:
+    """Return the provider's primary modality (first supported, else 'text')."""
+    modalities = get_provider_modalities(provider)
+    return modalities[0] if modalities else "text"
 
 
 def provider_supports_modality(provider: ProviderType, modality: str) -> bool:
@@ -2010,11 +2046,14 @@ def get_provider_capabilities(provider: ProviderType) -> Dict[str, Any]:
         "supports_text": "text" in modalities,
         "supports_video": "video" in modalities,
         "supports_audio": "audio" in modalities,
+        "supports_image": provider in IMAGE_CAPABLE_PROVIDERS,
+        "supports_native_audio": provider in NATIVE_AUDIO_PROVIDERS,
         "provider_class": provider_class.__name__ if provider_class else "Unknown",
         "requires_api_key": provider not in {
             ProviderType.LOCAL,
             ProviderType.KOKORO,
             ProviderType.EDGE_TTS,
+            ProviderType.COMFYUI_LOCAL,
         },
     }
 
@@ -2953,7 +2992,11 @@ class ModelService:
                 "llama3.2", "llama3.1", "mistral", "qwen2.5", "phi4", "deepseek-r1",
             ],
         }
-        return defaults.get(provider, ["model-1", "model-2"])
+        if provider in defaults:
+            return defaults[provider]
+        if provider in MEDIA_PROVIDER_DEFAULT_MODELS:
+            return list(MEDIA_PROVIDER_DEFAULT_MODELS[provider])
+        return ["model-1", "model-2"]
 
     @staticmethod
     async def test_provider_credentials(
