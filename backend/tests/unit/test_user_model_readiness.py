@@ -144,6 +144,16 @@ def test_unsupported_non_text_modality_does_not_contribute(media_db):
     assert result["missing"] == ["video", "audio", "image"]
 
 
+def test_video_only_provider_does_not_set_image(media_db):
+    user_id = str(uuid.uuid4())
+    _add(media_db, user_id, ProviderType.LUMA, modality="video")
+    result = user_has_video_audio_models(media_db, user_id)
+    assert result["video"] is True
+    assert result["audio"] is False
+    assert result["image"] is False
+    assert result["missing"] == ["audio", "image"]
+
+
 def test_image_flag_from_comfyui_local(media_db):
     user_id = str(uuid.uuid4())
     _add(media_db, user_id, ProviderType.COMFYUI_LOCAL, modality="video")

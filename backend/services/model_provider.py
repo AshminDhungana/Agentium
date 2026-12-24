@@ -22,7 +22,13 @@ from sqlalchemy import or_
 from backend.services.structured_logging import get_structured_logger
 logger = get_structured_logger(__name__)
 from backend.models.database import get_db_context
-from backend.models.entities.user_config import UserModelConfig, ProviderType, ModelUsageLog, ConnectionStatus
+from backend.models.entities.user_config import (
+    UserModelConfig,
+    ProviderType,
+    ModelUsageLog,
+    ConnectionStatus,
+    NO_API_KEY_PROVIDERS,
+)
 
 try:
     from backend.core.config import settings
@@ -2050,12 +2056,7 @@ def get_provider_capabilities(provider: ProviderType) -> Dict[str, Any]:
         "supports_image": provider in IMAGE_CAPABLE_PROVIDERS,
         "supports_native_audio": provider in NATIVE_AUDIO_PROVIDERS,
         "provider_class": provider_class.__name__ if provider_class else "Unknown",
-        "requires_api_key": provider not in {
-            ProviderType.LOCAL,
-            ProviderType.KOKORO,
-            ProviderType.EDGE_TTS,
-            ProviderType.COMFYUI_LOCAL,
-        },
+        "requires_api_key": provider not in NO_API_KEY_PROVIDERS,
     }
 
 

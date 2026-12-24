@@ -70,6 +70,16 @@ class ProviderType(str, enum.Enum):
     SUNO = "suno"
 
 
+# Providers that do not require an API key. Single source of truth shared by
+# UserModelConfig.requires_api_key() and get_provider_capabilities().
+NO_API_KEY_PROVIDERS = frozenset({
+    ProviderType.LOCAL,
+    ProviderType.KOKORO,         # Local inference
+    ProviderType.EDGE_TTS,       # Free Microsoft service
+    ProviderType.COMFYUI_LOCAL,  # Local ComfyUI instance
+})
+
+
 class ConnectionStatus(str, enum.Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
@@ -343,13 +353,7 @@ class UserModelConfig(BaseEntity):
 
     def requires_api_key(self) -> bool:
         """Check if this provider requires an API key."""
-        no_key_required = [
-            ProviderType.LOCAL,
-            ProviderType.KOKORO,         # Local inference
-            ProviderType.EDGE_TTS,       # Free Microsoft service
-            ProviderType.COMFYUI_LOCAL,  # Local ComfyUI instance
-        ]
-        return self.provider not in no_key_required
+        return self.provider not in NO_API_KEY_PROVIDERS
 
     def to_dict(self, include_api_key=False):
         """Convert to dictionary."""

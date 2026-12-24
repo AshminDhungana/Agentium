@@ -64,14 +64,17 @@ class TestCreateConfig:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "provider, model",
+        "provider, expected_provider, model",
         [
-            ("luma", "ray-2"),
-            ("elevenlabs", "eleven_multilingual_v2"),
-            ("comfyui_local", "wan2.1"),
+            ("luma", "luma", "ray-2"),
+            ("LUMA", "luma", "ray-2"),
+            ("elevenlabs", "elevenlabs", "eleven_multilingual_v2"),
+            ("comfyui_local", "comfyui_local", "wan2.1"),
         ],
     )
-    async def test_create_lowercase_media_provider(self, auth_client: AsyncClient, provider, model):
+    async def test_create_lowercase_media_provider(
+        self, auth_client: AsyncClient, provider, expected_provider, model
+    ):
         resp = await auth_client.post(
             "/api/v1/models/configs",
             json={
@@ -81,7 +84,7 @@ class TestCreateConfig:
             },
         )
         assert resp.status_code == 200, resp.text
-        assert resp.json()["provider"] == provider
+        assert resp.json()["provider"] == expected_provider
 
     @pytest.mark.asyncio
     async def test_create_missing_required_fields_returns_422(self, auth_client: AsyncClient):
@@ -336,6 +339,40 @@ class TestMediaConfigFields:
         db_session.refresh(row)
         assert row.modality == "audio"
         assert row.extra_params == {"aspect_ratio": "9:16"}
+
+    @pytest.mark.asyncio
+    async def test_update_extra_params_replaces_wholesale_and_clears(
+        self, auth_client: AsyncClient, db_session: Session
+    ):
+        create = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": "elevenlabs",
+                "config_name": f"ReplaceParams {uuid.uuid4().hex[:8]}",
+                "default_model": "eleven_multilingual_v2",
+                "extra_params": {"voice_id": "v1", "speed": 1.1},
+            },
+        )
+        assert create.status_code == 200, create.text
+        config_id = create.json()["id"]
+
+        replaced = await auth_client.put(
+            f"/api/v1/models/configs/{config_id}",
+            json={"extra_params": {"stability": 0.5}},
+        )
+        assert replaced.status_code == 200, replaced.text
+        assert replaced.json()["extra_params"] == {"stability": 0.5}
+
+        cleared = await auth_client.put(
+            f"/api/v1/models/configs/{config_id}",
+            json={"extra_params": {}},
+        )
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["extra_params"] == {}
+
+        row = db_session.query(UserModelConfig).filter_by(id=config_id).first()
+        db_session.refresh(row)
+        assert row.extra_params == {}
 
     @pytest.mark.asyncio
     async def test_update_rejects_unsupported_modality(self, auth_client: AsyncClient):

@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from backend.api.routes.models import (
     FetchModelsRequest,
     ModelConfigCreate,
-    TestProviderCredentialsRequest,
+    TestProviderCredentialsRequest as CredentialsRequest,
     ValidateProviderConfigRequest,
 )
 from backend.models.entities.user_config import ProviderType
@@ -32,7 +32,7 @@ def test_model_config_create_normalizes_provider(raw, expected):
 
 @pytest.mark.parametrize(
     "schema",
-    [FetchModelsRequest, TestProviderCredentialsRequest, ValidateProviderConfigRequest],
+    [FetchModelsRequest, CredentialsRequest, ValidateProviderConfigRequest],
 )
 @pytest.mark.parametrize(
     "raw, expected",
@@ -54,7 +54,7 @@ def test_other_request_schemas_normalize_provider(schema, raw, expected):
 
 @pytest.mark.parametrize(
     "schema",
-    [ModelConfigCreate, FetchModelsRequest, TestProviderCredentialsRequest, ValidateProviderConfigRequest],
+    [ModelConfigCreate, FetchModelsRequest, CredentialsRequest, ValidateProviderConfigRequest],
 )
 def test_unknown_provider_still_raises_validation_error(schema):
     kwargs = {"config_name": "test", "default_model": "model"} if schema is ModelConfigCreate else {}
