@@ -10549,6 +10549,12 @@ export interface components {
              * @default none
              */
             effort: string;
+            /** Modality */
+            modality?: string | null;
+            /** Extra Params */
+            extra_params?: {
+                [key: string]: unknown;
+            };
             /**
              * Requests Per Minute
              * @description Max outbound requests/minute (whole integer)
@@ -10604,6 +10610,15 @@ export interface components {
              * @default none
              */
             effort: string;
+            /**
+             * Modality
+             * @default text
+             */
+            modality: string;
+            /** Extra Params */
+            extra_params?: {
+                [key: string]: unknown;
+            };
             /** Last Tested */
             last_tested?: string | null;
             /** Total Usage */
@@ -10643,6 +10658,12 @@ export interface components {
             max_concurrent_requests?: number | null;
             /** Effort */
             effort?: string | null;
+            /** Modality */
+            modality?: string | null;
+            /** Extra Params */
+            extra_params?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * ModelPrice
@@ -11019,6 +11040,16 @@ export interface components {
              * @default false
              */
             supports_audio: boolean;
+            /**
+             * Supports Image
+             * @default false
+             */
+            supports_image: boolean;
+            /**
+             * Supports Native Audio
+             * @default false
+             */
+            supports_native_audio: boolean;
         };
         /**
          * ProviderType
@@ -11060,6 +11091,16 @@ export interface components {
              * @default false
              */
             supports_audio: boolean;
+            /**
+             * Supports Image
+             * @default false
+             */
+            supports_image: boolean;
+            /**
+             * Supports Native Audio
+             * @default false
+             */
+            supports_native_audio: boolean;
         };
         /** PublishListingRequest */
         PublishListingRequest: {
