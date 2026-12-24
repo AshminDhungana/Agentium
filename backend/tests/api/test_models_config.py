@@ -141,8 +141,51 @@ class TestListConfigs:
         assert data["api_key_masked"].startswith("...")
 
 
+class TestProviderValidationApi:
+    """24.1.3 — validate-config forwards media capability flags."""
+
+    @pytest.mark.asyncio
+    async def test_validate_config_endpoint_forwards_media_flags(
+        self, auth_client: AsyncClient, monkeypatch
+    ):
+        from backend.services.model_provider import ModelService
+
+        async def fake_validate(
+            provider,
+            api_key=None,
+            base_url=None,
+            local_server_url=None,
+            default_model=None,
+        ):
+            return {
+                "valid": False,
+                "credential_test": {"success": False, "error": "Invalid API key"},
+                "models": [],
+                "pricing": {},
+                "modalities": ["video", "audio"],
+                "supports_text": False,
+                "supports_video": True,
+                "supports_audio": True,
+                "supports_image": True,
+                "supports_native_audio": False,
+            }
+
+        monkeypatch.setattr(
+            ModelService, "validate_provider_config", staticmethod(fake_validate)
+        )
+        resp = await auth_client.post(
+            "/api/v1/models/providers/validate-config",
+            json={"provider": "replicate"},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["modalities"] == ["video", "audio"]
+        assert data["supports_image"] is True
+        assert data["supports_native_audio"] is False
+
+
 class TestEncryption:
-    """5.1.3 — API keys stored encrypted"""
+    """5.1.3 - API keys stored encrypted"""
     
     @pytest.mark.asyncio
     async def test_api_key_encrypted_in_db(self, auth_client: AsyncClient, db_session: Session):
@@ -216,3 +259,27 @@ class TestProvidersList:
         data = resp.json()
         local = next(p for p in data if p["id"] == "LOCAL")
         assert local["requires_api_key"] is False
+
+    @pytest.mark.asyncio
+    async def test_media_provider_capability_flags_and_default_models(self, auth_client: AsyncClient):
+        resp = await auth_client.get("/api/v1/models/providers")
+        assert resp.status_code == 200
+        by_id = {p["id"]: p for p in resp.json()}
+
+        media_ids = {
+            "luma", "runway", "replicate", "kling", "minimax", "comfyui_local",
+            "elevenlabs", "openai_tts", "kokoro", "edge_tts", "musicgen", "suno",
+        }
+        assert media_ids <= set(by_id)
+
+        image_ids = {"replicate", "comfyui_local"}
+        native_audio_ids = {"kling", "minimax"}
+        for provider_id in media_ids:
+            assert by_id[provider_id]["supports_image"] is (provider_id in image_ids)
+            assert by_id[provider_id]["supports_native_audio"] is (provider_id in native_audio_ids)
+            assert len(by_id[provider_id]["popular_models"]) > 0
+
+        assert by_id["comfyui_local"]["supports_image"] is True
+        assert by_id["kling"]["supports_native_audio"] is True
+        assert by_id["comfyui_local"]["requires_api_key"] is False
+        assert by_id["luma"]["requires_api_key"] is True

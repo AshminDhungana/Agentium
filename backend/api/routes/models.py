@@ -22,6 +22,7 @@ from backend.models.entities.user_config import (
 )
 from backend.services.model_provider import (
     ModelService,
+    MEDIA_PROVIDER_DEFAULT_MODELS,
     get_provider_capabilities,
 )
 from backend.services.pricing_sync_service import PricingSyncService
@@ -154,6 +155,8 @@ class ProviderInfo(BaseModel):
     supports_text: bool = False
     supports_video: bool = False
     supports_audio: bool = False
+    supports_image: bool = False
+    supports_native_audio: bool = False
 
 
 class TestResult(BaseModel):
@@ -259,6 +262,8 @@ class ProviderValidationResponse(BaseModel):
     supports_text: bool = False
     supports_video: bool = False
     supports_audio: bool = False
+    supports_image: bool = False
+    supports_native_audio: bool = False
 
 
 class ModelPrice(BaseModel):
@@ -526,7 +531,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.lumalabs.ai/dream-machine/v1",
             "description": "Dream Machine - high-quality video generation from text/images",
-            "popular_models": ["ray-2", "ray-1.6", "ray-1.5"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.LUMA]
         },
         {
             "provider": ProviderType.RUNWAY,
@@ -536,7 +541,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.runwayml.com/v1",
             "description": "Gen-3 Alpha, Gen-2 - professional video generation",
-            "popular_models": ["gen-3-alpha", "gen-3-alpha-turbo", "gen-2"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.RUNWAY]
         },
         {
             "provider": ProviderType.REPLICATE,
@@ -546,7 +551,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.replicate.com/v1",
             "description": "Run open-source video models (Luma, Kling, MiniMax, etc.)",
-            "popular_models": ["luma/ray-2", "kwaivgi/kling-v1.6", "minimax/video-01"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.REPLICATE]
         },
         {
             "provider": ProviderType.KLING,
@@ -556,7 +561,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.klingai.com/v1",
             "description": "Kling v1.6 - high-quality video generation from Kuaishou",
-            "popular_models": ["kling-v1.6", "kling-v1.5", "kling-v1.0"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.KLING]
         },
         {
             "provider": ProviderType.MINIMAX,
@@ -566,7 +571,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.minimax.chat/v1",
             "description": "MiniMax Video-01 - Chinese video generation model",
-            "popular_models": ["video-01", "video-01-live"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.MINIMAX]
         },
         {
             "provider": ProviderType.COMFYUI_LOCAL,
@@ -576,7 +581,7 @@ async def list_providers():
             "requires_base_url": True,
             "default_base_url": "http://localhost:8188",
             "description": "Local ComfyUI instance for custom video workflows",
-            "popular_models": ["wan2.1", "ltx-video", "hunyuan-video", "custom"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.COMFYUI_LOCAL]
         },
 
         # Audio Generation Providers
@@ -588,7 +593,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.elevenlabs.io/v1",
             "description": "Premium text-to-speech with voice cloning and multilingual support",
-            "popular_models": ["eleven_multilingual_v2", "eleven_turbo_v2", "eleven_flash_v2"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.ELEVENLABS]
         },
         {
             "provider": ProviderType.OPENAI_TTS,
@@ -598,7 +603,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.openai.com/v1",
             "description": "OpenAI's text-to-speech models with multiple voices",
-            "popular_models": ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.OPENAI_TTS]
         },
         {
             "provider": ProviderType.KOKORO,
@@ -608,7 +613,7 @@ async def list_providers():
             "requires_base_url": True,
             "default_base_url": "http://localhost:8880",
             "description": "Lightweight local TTS with 82M parameters - fast and efficient",
-            "popular_models": ["kokoro-v0.19", "kokoro-v1.0"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.KOKORO]
         },
         {
             "provider": ProviderType.EDGE_TTS,
@@ -618,7 +623,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": None,
             "description": "Free Microsoft Edge neural voices - 400+ voices across 140+ locales",
-            "popular_models": ["en-US-AriaNeural", "en-US-GuyNeural", "zh-CN-XiaoxiaoNeural"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.EDGE_TTS]
         },
         {
             "provider": ProviderType.MUSICGEN,
@@ -628,7 +633,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api-inference.huggingface.co/models/facebook/musicgen-large",
             "description": "Facebook's MusicGen - text-to-music generation",
-            "popular_models": ["musicgen-large", "musicgen-medium", "musicgen-small", "musicgen-melody"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.MUSICGEN]
         },
         {
             "provider": ProviderType.SUNO,
@@ -638,7 +643,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": "https://api.suno.ai/v1",
             "description": "Suno AI - full song generation with lyrics and vocals",
-            "popular_models": ["chirp-v3", "chirp-v3.5"]
+            "popular_models": MEDIA_PROVIDER_DEFAULT_MODELS[ProviderType.SUNO]
         },
     ]
 
@@ -652,7 +657,7 @@ async def list_providers():
             id=provider_type.value,
             name=meta["name"],
             display_name=meta["display_name"],
-            requires_api_key=meta["requires_api_key"],
+            requires_api_key=capabilities["requires_api_key"],
             requires_base_url=meta["requires_base_url"],
             default_base_url=meta["default_base_url"],
             description=meta["description"],
@@ -661,6 +666,8 @@ async def list_providers():
             supports_text=capabilities["supports_text"],
             supports_video=capabilities["supports_video"],
             supports_audio=capabilities["supports_audio"],
+            supports_image=capabilities["supports_image"],
+            supports_native_audio=capabilities["supports_native_audio"],
         ))
 
     return providers
@@ -1069,6 +1076,8 @@ async def validate_provider_config(
         supports_text=result.get("supports_text", False),
         supports_video=result.get("supports_video", False),
         supports_audio=result.get("supports_audio", False),
+        supports_image=result.get("supports_image", False),
+        supports_native_audio=result.get("supports_native_audio", False),
     )
 
 

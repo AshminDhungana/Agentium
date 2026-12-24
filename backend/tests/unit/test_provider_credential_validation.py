@@ -111,6 +111,41 @@ class TestProviderCredentialValidation:
         assert result["supports_audio"] is True
         assert result["supports_text"] is False
         assert set(result["modalities"]) == {"video", "audio"}
+        assert result["supports_image"] is True
+        assert result["supports_native_audio"] is False
+
+    @pytest.mark.asyncio
+    async def test_validate_provider_config_success_branch_includes_media_flags(self, monkeypatch):
+        async def fake_test_credentials(*args, **kwargs):
+            return {
+                "success": True,
+                "message": "ok",
+                "latency_ms": 1,
+                "model": "kling-v1.6",
+                "tokens": 0,
+            }
+
+        async def fake_list_models(*args, **kwargs):
+            return ["kling-v1.6"]
+
+        async def fake_fetch_pricing(*args, **kwargs):
+            return {}
+
+        monkeypatch.setattr(
+            ModelService, "test_provider_credentials", staticmethod(fake_test_credentials)
+        )
+        monkeypatch.setattr(
+            ModelService, "list_models_for_provider", staticmethod(fake_list_models)
+        )
+        monkeypatch.setattr(
+            ModelService, "fetch_model_pricing", staticmethod(fake_fetch_pricing)
+        )
+
+        result = await ModelService.validate_provider_config(ProviderType.KLING)
+        assert result["valid"] is True
+        assert result["supports_video"] is True
+        assert result["supports_image"] is False
+        assert result["supports_native_audio"] is True
 
     @pytest.mark.asyncio
     async def test_validate_provider_config_edge_tts(self):
@@ -158,12 +193,16 @@ class TestProviderCredentialValidation:
         assert "supports_text" in caps
         assert "supports_video" in caps
         assert "supports_audio" in caps
+        assert "supports_image" in caps
+        assert "supports_native_audio" in caps
         assert "provider_class" in caps
         assert "requires_api_key" in caps
 
         assert caps["supports_text"] is True
         assert caps["supports_audio"] is True
         assert caps["supports_video"] is False
+        assert caps["supports_image"] is False
+        assert caps["supports_native_audio"] is False
 
     @pytest.mark.asyncio
     async def test_test_provider_credentials_returns_consistent_structure(self):

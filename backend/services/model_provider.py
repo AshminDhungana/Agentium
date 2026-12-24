@@ -3276,6 +3276,8 @@ class ModelService:
                 "supports_text": capabilities["supports_text"],
                 "supports_video": capabilities["supports_video"],
                 "supports_audio": capabilities["supports_audio"],
+                "supports_image": capabilities["supports_image"],
+                "supports_native_audio": capabilities["supports_native_audio"],
             }
 
         # Fetch available models
@@ -3297,4 +3299,6 @@ class ModelService:
             "supports_text": capabilities["supports_text"],
             "supports_video": capabilities["supports_video"],
             "supports_audio": capabilities["supports_audio"],
+            "supports_image": capabilities["supports_image"],
+            "supports_native_audio": capabilities["supports_native_audio"],
         }
