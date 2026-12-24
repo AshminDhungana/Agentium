@@ -17,6 +17,7 @@ from datetime import datetime
 from unittest.mock import MagicMock
 
 from pydantic import BaseModel
+from sqlalchemy import or_
 
 from backend.services.structured_logging import get_structured_logger
 logger = get_structured_logger(__name__)
@@ -2056,6 +2057,76 @@ def get_provider_capabilities(provider: ProviderType) -> Dict[str, Any]:
             ProviderType.COMFYUI_LOCAL,
         },
     }
+
+
+def user_has_video_audio_models(db, user_id) -> Dict[str, Any]:
+    """Report which media modalities have an ACTIVE in-scope model config.
+
+    Scope covers the caller's user ID, the legacy ``"sovereign"`` owner, and
+    ``NULL`` system configs. Only ``ConnectionStatus.ACTIVE`` rows count.
+    A legacy row whose stored modality is still the DB default ``"text"`` on
+    a provider that does not support text falls back to that provider's
+    modalities; otherwise the stored modality is authoritative.
+    """
+    scope_ids: List[str] = []
+    if user_id is not None:
+        scope_ids.append(str(user_id))
+    if "sovereign" not in scope_ids:
+        scope_ids.append("sovereign")
+
+    configs = db.query(UserModelConfig).filter(
+        UserModelConfig.status == ConnectionStatus.ACTIVE,
+        or_(
+            UserModelConfig.user_id.in_(scope_ids),
+            UserModelConfig.user_id.is_(None),
+        ),
+    ).all()
+
+    has_video = False
+    has_audio = False
+    has_image = False
+
+    for config in configs:
+        provider = config.provider
+        if not isinstance(provider, ProviderType):
+            try:
+                provider = ProviderType(provider)
+            except (TypeError, ValueError):
+                continue
+
+        supported = set(get_provider_modalities(provider))
+        stored = (config.modality or "text").strip().lower() or "text"
+
+        if stored in supported:
+            effective = {stored}
+        elif stored == "text" and "text" not in supported:
+            effective = supported
+        else:
+            effective = set()
+
+        if "video" in effective:
+            has_video = True
+        if "audio" in effective:
+            has_audio = True
+        if provider in IMAGE_CAPABLE_PROVIDERS:
+            has_image = True
+
+    missing: List[str] = []
+    if not has_video:
+        missing.append("video")
+    if not has_audio:
+        missing.append("audio")
+    if not has_image:
+        missing.append("image")
+
+    return {
+        "video": has_video,
+        "audio": has_audio,
+        "image": has_image,
+        "has_any": has_video or has_audio or has_image,
+        "missing": missing,
+    }
+
 
 def build_tool_executor(
     agent_id: str,
