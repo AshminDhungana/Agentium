@@ -1,4 +1,5 @@
 # tests/api/test_models_config.py
+import uuid
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session
@@ -60,7 +61,28 @@ class TestCreateConfig:
         payload = {"provider": "INVALID", "config_name": "Test", "default_model": "model"}
         resp = await auth_client.post("/api/v1/models/configs", json=payload)
         assert resp.status_code == 422
-    
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "provider, model",
+        [
+            ("luma", "ray-2"),
+            ("elevenlabs", "eleven_multilingual_v2"),
+            ("comfyui_local", "wan2.1"),
+        ],
+    )
+    async def test_create_lowercase_media_provider(self, auth_client: AsyncClient, provider, model):
+        resp = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": provider,
+                "config_name": f"Lower {provider} {uuid.uuid4().hex[:8]}",
+                "default_model": model,
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["provider"] == provider
+
     @pytest.mark.asyncio
     async def test_create_missing_required_fields_returns_422(self, auth_client: AsyncClient):
         for field in ["provider", "config_name", "default_model"]:
@@ -133,9 +155,11 @@ class TestListConfigs:
         data = resp.json()[0]
         
         # Required fields per ModelConfigResponse
-        required = {"id", "provider", "config_name", "default_model", "api_key_masked", 
-                    "status", "is_default", "requests_per_minute", "effort", "settings", 
-                    "last_tested", "total_usage"}
+        required = {
+            "id", "provider", "config_name", "default_model", "api_key_masked",
+            "status", "is_default", "requests_per_minute", "effort", "settings",
+            "last_tested", "total_usage", "modality", "extra_params",
+        }
         assert set(data.keys()) >= required
         assert "api_key" not in data  # Never exposed
         assert data["api_key_masked"].startswith("...")
@@ -182,6 +206,180 @@ class TestProviderValidationApi:
         assert data["modalities"] == ["video", "audio"]
         assert data["supports_image"] is True
         assert data["supports_native_audio"] is False
+
+
+class TestMediaConfigFields:
+    """24.1.3 — modality and extra_params persistence/serialization."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "provider, expected_provider, model, expected_modality",
+        [
+            ("luma", "luma", "ray-2", "video"),
+            ("elevenlabs", "elevenlabs", "eleven_multilingual_v2", "audio"),
+            ("comfyui_local", "comfyui_local", "wan2.1", "video"),
+            ("openai", "OPENAI", "gpt-4o", "text"),
+            ("replicate", "replicate", "luma/ray-2", "video"),
+        ],
+    )
+    async def test_create_derives_and_persists_modality(
+        self,
+        auth_client: AsyncClient,
+        db_session: Session,
+        provider,
+        expected_provider,
+        model,
+        expected_modality,
+    ):
+        name = f"Derived {provider} {uuid.uuid4().hex[:8]}"
+        resp = await auth_client.post(
+            "/api/v1/models/configs",
+            json={"provider": provider, "config_name": name, "default_model": model},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["provider"] == expected_provider
+        assert data["modality"] == expected_modality
+        assert data["extra_params"] == {}
+
+        row = db_session.query(UserModelConfig).filter_by(id=data["id"]).first()
+        db_session.refresh(row)
+        assert row.modality == expected_modality
+        assert row.extra_params == {}
+
+    @pytest.mark.asyncio
+    async def test_create_persists_and_serializes_extra_params(
+        self, auth_client: AsyncClient, db_session: Session
+    ):
+        params = {"voice_id": "v1", "speed": 1.1}
+        resp = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": "elevenlabs",
+                "config_name": f"Extra {uuid.uuid4().hex[:8]}",
+                "default_model": "eleven_multilingual_v2",
+                "modality": "audio",
+                "extra_params": params,
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["modality"] == "audio"
+        assert data["extra_params"] == params
+
+        row = db_session.query(UserModelConfig).filter_by(id=data["id"]).first()
+        db_session.refresh(row)
+        assert row.modality == "audio"
+        assert row.extra_params == params
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "provider, modality",
+        [
+            ("luma", "audio"),
+            ("openai", "video"),
+            ("luma", "image"),
+        ],
+    )
+    async def test_create_rejects_unsupported_modality(
+        self, auth_client: AsyncClient, provider, modality
+    ):
+        resp = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": provider,
+                "config_name": f"BadMod {uuid.uuid4().hex[:8]}",
+                "default_model": "model",
+                "modality": modality,
+            },
+        )
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_create_rejects_non_dict_extra_params(self, auth_client: AsyncClient):
+        resp = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": "luma",
+                "config_name": f"BadParams {uuid.uuid4().hex[:8]}",
+                "default_model": "ray-2",
+                "extra_params": "not-a-dict",
+            },
+        )
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_update_persists_modality_and_extra_params(
+        self, auth_client: AsyncClient, db_session: Session
+    ):
+        create = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": "replicate",
+                "config_name": f"UpdateFields {uuid.uuid4().hex[:8]}",
+                "default_model": "luma/ray-2",
+            },
+        )
+        assert create.status_code == 200, create.text
+        config_id = create.json()["id"]
+
+        resp = await auth_client.put(
+            f"/api/v1/models/configs/{config_id}",
+            json={"modality": "AUDIO", "extra_params": {"aspect_ratio": "9:16"}},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["modality"] == "audio"
+        assert data["extra_params"] == {"aspect_ratio": "9:16"}
+
+        row = db_session.query(UserModelConfig).filter_by(id=config_id).first()
+        db_session.refresh(row)
+        assert row.modality == "audio"
+        assert row.extra_params == {"aspect_ratio": "9:16"}
+
+    @pytest.mark.asyncio
+    async def test_update_rejects_unsupported_modality(self, auth_client: AsyncClient):
+        create = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": "luma",
+                "config_name": f"BadUpdate {uuid.uuid4().hex[:8]}",
+                "default_model": "ray-2",
+            },
+        )
+        assert create.status_code == 200, create.text
+        config_id = create.json()["id"]
+
+        resp = await auth_client.put(
+            f"/api/v1/models/configs/{config_id}",
+            json={"modality": "audio"},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["code"] == "INVALID_MODALITY"
+
+    @pytest.mark.asyncio
+    async def test_update_explicit_null_leaves_fields_unchanged(self, auth_client: AsyncClient):
+        create = await auth_client.post(
+            "/api/v1/models/configs",
+            json={
+                "provider": "elevenlabs",
+                "config_name": f"NullUpdate {uuid.uuid4().hex[:8]}",
+                "default_model": "eleven_multilingual_v2",
+                "modality": "audio",
+                "extra_params": {"voice_id": "v1"},
+            },
+        )
+        assert create.status_code == 200, create.text
+        config_id = create.json()["id"]
+
+        resp = await auth_client.put(
+            f"/api/v1/models/configs/{config_id}",
+            json={"modality": None, "extra_params": None},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["modality"] == "audio"
+        assert data["extra_params"] == {"voice_id": "v1"}
 
 
 class TestEncryption:

@@ -46,6 +46,24 @@ def _validate_effort(v: str) -> str:
     return v
 
 
+def _coerce_provider_type(v):
+    """Accept provider enum values in uppercase, lowercase or mixed case.
+
+    ProviderType has mixed-case values (text providers are uppercase,
+    media providers are lowercase). Try the raw value, uppercase, then
+    lowercase; return the original value if none match so Pydantic still
+    raises a validation error (HTTP 422).
+    """
+    if isinstance(v, str):
+        for candidate in (v, v.upper(), v.lower()):
+            try:
+                return ProviderType(candidate)
+            except ValueError:
+                continue
+        return v
+    return v
+
+
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # Pydantic Schemas
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -75,11 +93,7 @@ class ModelConfigCreate(BaseModel):
     @field_validator('provider', mode='before')
     @classmethod
     def _normalize_provider(cls, v):
-        # Frontend sends lowercase provider ids (e.g. 'custom'); the ProviderType
-        # enum is uppercase. Normalize so the request validates instead of 422.
-        if isinstance(v, str):
-            return v.upper()
-        return v
+        return _coerce_provider_type(v)
 
     @field_validator('api_base_url', 'local_server_url')
     @classmethod
@@ -186,23 +200,7 @@ class FetchModelsRequest(BaseModel):
     @field_validator('provider', mode='before')
     @classmethod
     def _normalize_provider(cls, v):
-        # Frontend sends lowercase provider ids (e.g. 'openai', 'custom', 'luma');
-        # ProviderType enum has mixed case: text providers are uppercase,
-        # video/audio providers are lowercase. Try as-is first, then uppercase.
-        if isinstance(v, str):
-            # First try the value as-is (works for video/audio providers like 'luma')
-            try:
-                return ProviderType(v)
-            except ValueError:
-                pass
-            # Then try uppercase (works for text providers like 'openai' -> 'OPENAI')
-            try:
-                return ProviderType(v.upper())
-            except ValueError:
-                pass
-            # If both fail, return original to let pydantic raise the error
-            return v
-        return v
+        return _coerce_provider_type(v)
 
 
 class TestProviderCredentialsRequest(BaseModel):
@@ -215,17 +213,7 @@ class TestProviderCredentialsRequest(BaseModel):
     @field_validator('provider', mode='before')
     @classmethod
     def _normalize_provider(cls, v):
-        if isinstance(v, str):
-            try:
-                return ProviderType(v)
-            except ValueError:
-                pass
-            try:
-                return ProviderType(v.upper())
-            except ValueError:
-                pass
-            return v
-        return v
+        return _coerce_provider_type(v)
 
 
 class ValidateProviderConfigRequest(BaseModel):
@@ -239,17 +227,7 @@ class ValidateProviderConfigRequest(BaseModel):
     @field_validator('provider', mode='before')
     @classmethod
     def _normalize_provider(cls, v):
-        if isinstance(v, str):
-            try:
-                return ProviderType(v)
-            except ValueError:
-                pass
-            try:
-                return ProviderType(v.upper())
-            except ValueError:
-                pass
-            return v
-        return v
+        return _coerce_provider_type(v)
 
 
 class ProviderValidationResponse(BaseModel):
