@@ -1081,10 +1081,12 @@ async def validate_provider_config(
         default_model=request.default_model,
     )
 
-    # Convert pricing format
+    # Convert pricing format (service returns dict; accept tuple/list defensively)
     pricing = {}
     for model_id, price_info in result.get("pricing", {}).items():
-        if price_info:
+        if isinstance(price_info, dict):
+            pricing[model_id] = price_info
+        elif price_info:
             pricing[model_id] = {
                 "input_per_1m": price_info[0],
                 "output_per_1m": price_info[1],

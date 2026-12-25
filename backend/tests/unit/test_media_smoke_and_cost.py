@@ -176,3 +176,82 @@ def test_log_media_usage_records_log_and_atomic_spend_without_increment_usage(mo
     assert row.request_metadata["unit_rate"] == 0.08
     assert row.request_metadata["unit"] == "second"
     assert row.request_metadata["modality"] == "video"
+
+
+def test_test_video_smoke_with_config_id_decrypts_key_and_marks_tested(monkeypatch):
+    from backend.core import security
+
+    cfg = UserModelConfig(
+        id="cfg-vid-1",
+        provider=ProviderType.RUNWAY,
+        config_name="Runway Studio",
+        default_model="gen-3-alpha",
+        api_key_encrypted="enc-rw-key",
+    )
+    fake_db = MagicMock()
+    fake_db.query.return_value.filter_by.return_value.first.return_value = cfg
+
+    monkeypatch.setattr(security, "decrypt_api_key", lambda v: "raw-rw-key")
+    import backend.api.routes.models as models_route
+    monkeypatch.setattr(models_route, "decrypt_api_key", lambda v: "raw-rw-key")
+
+    async def fake_probe(provider, api_key, base_url):
+        assert provider == ProviderType.RUNWAY
+        assert api_key == "raw-rw-key"
+        return {"success": True, "message": "connected", "latency_ms": 25}
+
+    monkeypatch.setattr(ModelService, "_test_video_provider", staticmethod(fake_probe))
+
+    client = TestClient(_make_app(fake_db=fake_db))
+    resp = client.post("/models/test-video", json={"config_id": "cfg-vid-1"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["success"] is True
+    assert body["model"] == "gen-3-alpha"
+    assert cfg.last_tested_at is not None
+    assert fake_db.commit.called
+
+
+def test_test_audio_smoke_unknown_config_id_returns_404():
+    fake_db = MagicMock()
+    fake_db.query.return_value.filter_by.return_value.first.return_value = None
+
+    client = TestClient(_make_app(fake_db=fake_db))
+    resp = client.post("/models/test-audio", json={"config_id": "missing-id"})
+    assert resp.status_code == 404
+
+
+def test_validate_provider_config_handles_dict_pricing(monkeypatch):
+    async def fake_validate(**kwargs):
+        return {
+            "valid": True,
+            "credential_test": {"success": True, "message": "ok", "latency_ms": 10},
+            "models": ["gpt-4o"],
+            "pricing": {
+                "gpt-4o": {"input_per_1m": 2.5, "output_per_1m": 10.0},
+                "free-model": None,
+            },
+            "modalities": ["text"],
+            "supports_text": True,
+            "supports_video": False,
+            "supports_audio": False,
+            "supports_image": False,
+            "supports_native_audio": False,
+        }
+
+    monkeypatch.setattr(
+        ModelService,
+        "validate_provider_config",
+        staticmethod(lambda *args, **kwargs: fake_validate()),
+    )
+
+    client = TestClient(_make_app())
+    resp = client.post(
+        "/models/providers/validate-config",
+        json={"provider": "openai", "api_key": "sk-test"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["valid"] is True
+    assert body["pricing"]["gpt-4o"] == {"input_per_1m": 2.5, "output_per_1m": 10.0}
+    assert body["pricing"]["free-model"] is None
