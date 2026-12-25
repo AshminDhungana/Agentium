@@ -3144,7 +3144,8 @@ class ModelService:
                 async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
                     resp = await client.get(test_url, params={"limit": 1})
             elif provider == ProviderType.RUNWAY:
-                # Runway - test with models list or task status
+                # Runway requires X-Runway-Version on REST API calls
+                headers["X-Runway-Version"] = "2024-11-06"
                 test_url += "/models"
                 async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
                     resp = await client.get(test_url)
@@ -3258,16 +3259,20 @@ class ModelService:
                 except Exception as e:
                     return {"success": False, "error": str(e)[:200]}
 
-            # Other audio providers use standard API key auth
+            # Other audio providers use standard API key auth (ElevenLabs uses xi-api-key)
             headers = {"Accept": "application/json"}
-            if api_key:
+            if provider == ProviderType.ELEVENLABS:
+                if not api_key:
+                    return {"success": False, "error": "ElevenLabs API key is required"}
+                headers["xi-api-key"] = api_key
+            elif api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
 
             test_url = base_url.rstrip('/')
 
             if provider == ProviderType.ELEVENLABS:
-                # ElevenLabs - test with voices endpoint
-                test_url += "/voices"
+                # ElevenLabs /v1/voices is public; /v1/user requires a valid xi-api-key
+                test_url += "/user"
                 async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
                     resp = await client.get(test_url)
             elif provider == ProviderType.OPENAI_TTS:

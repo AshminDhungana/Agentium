@@ -29,17 +29,78 @@ class TestProviderCredentialValidation:
 
     @pytest.mark.asyncio
     async def test_test_provider_credentials_audio_provider(self):
-        """Test credentials for an audio provider (ElevenLabs) without key.
-
-        Note: ElevenLabs /voices endpoint is publicly accessible, so this may succeed
-        even without an API key. We just verify it doesn't crash.
-        """
+        """Test credentials for an audio provider (ElevenLabs) without key."""
         result = await ModelService.test_provider_credentials(ProviderType.ELEVENLABS)
         assert "success" in result
-        # ElevenLabs /voices is public, so it might succeed
-        assert isinstance(result["success"], bool)
-        if not result["success"]:
-            assert "error" in result
+        assert result["success"] is False
+        assert "error" in result
+
+    @pytest.mark.asyncio
+    async def test_elevenlabs_probe_uses_xi_api_key_and_user_endpoint(self, monkeypatch):
+        """ElevenLabs probe must call /v1/user with xi-api-key (not public /v1/voices)."""
+        captured = {}
+
+        class FakeResponse:
+            status_code = 200
+            text = "{}"
+
+        class FakeAsyncClient:
+            def __init__(self, timeout=15.0, headers=None):
+                captured["headers"] = headers or {}
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def get(self, url, **kwargs):
+                captured["url"] = url
+                return FakeResponse()
+
+        import httpx
+        monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+
+        result = await ModelService.test_provider_credentials(
+            ProviderType.ELEVENLABS, api_key="el-test-key"
+        )
+        assert result["success"] is True
+        assert captured["url"] == "https://api.elevenlabs.io/v1/user"
+        assert captured["headers"].get("xi-api-key") == "el-test-key"
+        assert "Authorization" not in captured["headers"]
+
+    @pytest.mark.asyncio
+    async def test_runway_probe_includes_version_header(self, monkeypatch):
+        """Runway probe must include X-Runway-Version header."""
+        captured = {}
+
+        class FakeResponse:
+            status_code = 200
+            text = "{}"
+
+        class FakeAsyncClient:
+            def __init__(self, timeout=15.0, headers=None):
+                captured["headers"] = headers or {}
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def get(self, url, **kwargs):
+                captured["url"] = url
+                return FakeResponse()
+
+        import httpx
+        monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+
+        result = await ModelService.test_provider_credentials(
+            ProviderType.RUNWAY, api_key="rw-test-key"
+        )
+        assert result["success"] is True
+        assert captured["headers"].get("Authorization") == "Bearer rw-test-key"
+        assert captured["headers"].get("X-Runway-Version") == "2024-11-06"
 
     @pytest.mark.asyncio
     async def test_test_provider_credentials_edge_tts(self):
@@ -87,20 +148,15 @@ class TestProviderCredentialValidation:
 
     @pytest.mark.asyncio
     async def test_validate_provider_config_audio_provider(self):
-        """Test validate_provider_config for audio provider (ElevenLabs).
-
-        Note: ElevenLabs /voices endpoint is publicly accessible, so credential test
-        might succeed even without an API key. We verify the structure is correct.
-        """
+        """Test validate_provider_config for audio provider (ElevenLabs) without key."""
         result = await ModelService.validate_provider_config(ProviderType.ELEVENLABS)
-        assert "valid" in result
+        assert result["valid"] is False
         assert result["supports_audio"] is True
         assert result["supports_text"] is False
         assert result["supports_video"] is False
         assert result["modalities"] == ["audio"]
-        # Credential test structure should be present
         assert "credential_test" in result
-        assert "success" in result["credential_test"]
+        assert result["credential_test"]["success"] is False
 
     @pytest.mark.asyncio
     async def test_validate_provider_config_replicate(self):
