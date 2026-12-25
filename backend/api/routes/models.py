@@ -210,6 +210,29 @@ class TestResult(BaseModel):
     error: Optional[str] = None
 
 
+class MediaSmokeTestRequest(BaseModel):
+    """Request body for lightweight /models/test-video and /models/test-audio smoke tests."""
+    config_id: Optional[str] = None
+    provider: Optional[ProviderType] = None
+    api_key: Optional[str] = None
+    api_base_url: Optional[str] = None
+    local_server_url: Optional[str] = None
+    model: Optional[str] = None
+    duration_seconds: Optional[float] = Field(default=None, gt=0)
+
+    @field_validator('provider', mode='before')
+    @classmethod
+    def _normalize_provider(cls, v):
+        return _coerce_provider_type(v)
+
+
+class MediaSmokeTestResponse(TestResult):
+    """Response for /models/test-video and /models/test-audio smoke endpoints."""
+    provider: str
+    modality: str
+    duration_seconds: Optional[float] = None
+
+
 class UniversalProviderCreate(BaseModel):
     provider_name: str
     api_base_url: str
@@ -1088,6 +1111,105 @@ async def validate_provider_config(
         supports_image=result.get("supports_image", False),
         supports_native_audio=result.get("supports_native_audio", False),
     )
+
+
+async def _run_media_smoke_test(
+    request: MediaSmokeTestRequest,
+    modality: str,
+    db: Session,
+    user_id: str,
+) -> MediaSmokeTestResponse:
+    import time
+
+    config: Optional[UserModelConfig] = None
+    if request.config_id:
+        config = db.query(UserModelConfig).filter_by(
+            id=request.config_id, user_id=user_id
+        ).first()
+        if not config:
+            raise NotFoundError(error="Configuration not found", code="CONFIGURATION_NOT_FOUND")
+        provider = config.provider
+        api_key = decrypt_api_key(config.api_key_encrypted) if config.api_key_encrypted else None
+        base_url = request.api_base_url or config.get_effective_base_url()
+        local_url = request.local_server_url or config.local_server_url
+        model_name = request.model or config.default_model
+    else:
+        if request.provider is None:
+            raise BadRequestError(
+                error="Either config_id or provider is required",
+                code="MISSING_PROVIDER_OR_CONFIG",
+            )
+        provider = request.provider
+        api_key = request.api_key
+        base_url = request.api_base_url
+        local_url = request.local_server_url
+        defaults = MEDIA_PROVIDER_DEFAULT_MODELS.get(provider, [])
+        model_name = request.model or (defaults[0] if defaults else None)
+
+    if not provider_supports_modality(provider, modality):
+        supported = ", ".join(get_provider_modalities(provider))
+        raise BadRequestError(
+            error=(
+                f"Provider {provider.value} does not support modality "
+                f"'{modality}' (supported: {supported})"
+            ),
+            code="INVALID_MODALITY",
+        )
+
+    start = time.monotonic()
+    if modality == "video":
+        result = await ModelService._test_video_provider(provider, api_key, base_url)
+    else:
+        result = await ModelService._test_audio_provider(provider, api_key, base_url, local_url)
+    elapsed_ms = int((time.monotonic() - start) * 1000)
+
+    success = bool(result.get("success", False))
+    error = result.get("error")
+    if config is not None:
+        config.mark_tested(success, error=error)
+        db.commit()
+
+    return MediaSmokeTestResponse(
+        success=success,
+        message=result.get("message", error or ("OK" if success else "Connection failed")),
+        latency_ms=result.get("latency_ms") or elapsed_ms,
+        model=model_name,
+        tokens=0,
+        error=error,
+        provider=provider.value,
+        modality=modality,
+        duration_seconds=request.duration_seconds,
+    )
+
+
+@router.post(
+    "/test-video",
+    response_model=MediaSmokeTestResponse,
+    summary="Test Video Provider Smoke Endpoint",
+    description="Lightweight connectivity and auth smoke test for a video provider or saved config.",
+    responses=build_responses(None),
+)
+async def test_video_smoke(
+    request: MediaSmokeTestRequest,
+    db: Session = Depends(get_db),
+    user_id: str = "sovereign",
+):
+    return await _run_media_smoke_test(request, "video", db, user_id)
+
+
+@router.post(
+    "/test-audio",
+    response_model=MediaSmokeTestResponse,
+    summary="Test Audio Provider Smoke Endpoint",
+    description="Lightweight connectivity and auth smoke test for an audio provider or saved config.",
+    responses=build_responses(None),
+)
+async def test_audio_smoke(
+    request: MediaSmokeTestRequest,
+    db: Session = Depends(get_db),
+    user_id: str = "sovereign",
+):
+    return await _run_media_smoke_test(request, "audio", db, user_id)
 
 
 @router.get(

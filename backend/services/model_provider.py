@@ -472,6 +472,125 @@ def calculate_cost(
 
     return round(cost, 8)
 
+
+_FREE_MEDIA_PROVIDERS = frozenset({
+    ProviderType.LOCAL,
+    ProviderType.EDGE_TTS,
+    ProviderType.KOKORO,
+    ProviderType.COMFYUI_LOCAL,
+})
+
+# Default fallback USD rates per second when caller omits unit_rate.
+MEDIA_UNIT_RATES_PER_SECOND: Dict[ProviderType, float] = {
+    ProviderType.LUMA:       0.08,
+    ProviderType.RUNWAY:     0.10,
+    ProviderType.KLING:      0.07,
+    ProviderType.MINIMAX:    0.06,
+    ProviderType.REPLICATE:  0.05,
+    ProviderType.ELEVENLABS: 0.005,
+    ProviderType.OPENAI_TTS: 0.00025,
+    ProviderType.MUSICGEN:   0.002,
+    ProviderType.SUNO:       0.01,
+}
+
+
+def calculate_media_cost(
+    model_name: str,
+    provider: ProviderType,
+    duration_seconds: float,
+    unit_rate: Optional[float] = None,
+    unit: str = "second",
+) -> tuple[float, float]:
+    """Return ``(cost_usd, resolved_unit_rate)`` for time-billed media generation."""
+    if provider in _FREE_MEDIA_PROVIDERS or duration_seconds <= 0:
+        return 0.0, 0.0
+
+    resolved_rate = (
+        float(unit_rate)
+        if unit_rate is not None
+        else float(MEDIA_UNIT_RATES_PER_SECOND.get(provider, 0.0))
+    )
+    if unit == "minute":
+        cost = (duration_seconds / 60.0) * resolved_rate
+    else:
+        cost = duration_seconds * resolved_rate
+    return round(cost, 8), resolved_rate
+
+
+def log_media_usage(
+    config: UserModelConfig,
+    *,
+    model_used: str,
+    modality: str,
+    duration_seconds: float,
+    unit_rate: Optional[float] = None,
+    unit: str = "second",
+    latency_ms: int = 0,
+    success: bool = True,
+    error: Optional[str] = None,
+    agentium_id: str = "system",
+    extra_metadata: Optional[Dict[str, Any]] = None,
+    db=None,
+) -> Dict[str, Any]:
+    """Persist a media ``ModelUsageLog`` row and book spend atomically.
+
+    Uses ``APIKeyManager.record_spend()`` instead of ``config.increment_usage()``
+    so rolling counters are updated atomically once (no double-counting).
+    """
+    from backend.services.api_key_manager import api_key_manager
+
+    cost_usd, resolved_rate = calculate_media_cost(
+        model_name=model_used,
+        provider=config.provider,
+        duration_seconds=duration_seconds,
+        unit_rate=unit_rate,
+        unit=unit,
+    )
+    metadata: Dict[str, Any] = {
+        "agentium_id": agentium_id,
+        "modality": modality,
+        "duration_seconds": duration_seconds,
+        "unit_rate": resolved_rate,
+        "unit": unit,
+    }
+    if extra_metadata:
+        metadata.update(extra_metadata)
+
+    def _write(session) -> Dict[str, Any]:
+        session.add(ModelUsageLog(
+            config_id=config.id,
+            provider=config.provider,
+            model_used=model_used,
+            request_type=modality,
+            total_tokens=0,
+            prompt_tokens=0,
+            completion_tokens=0,
+            latency_ms=latency_ms,
+            success=success,
+            error_message=error,
+            cost_usd=cost_usd,
+            request_metadata=metadata,
+            agentium_id=agentium_id,
+        ))
+        spend_state = api_key_manager.record_spend(
+            config.id, cost_usd, tokens_used=0, db=session
+        )
+        session.commit()
+        return spend_state
+
+    if db is not None:
+        spend_state = _write(db)
+    else:
+        with get_db_context() as session:
+            spend_state = _write(session)
+
+    return {
+        "cost_usd": cost_usd,
+        "unit_rate": resolved_rate,
+        "duration_seconds": duration_seconds,
+        "spend": spend_state,
+    }
+
 # ---------------
 
 class BaseModelProvider(ABC):
@@ -568,7 +687,6 @@ class BaseModelProvider(ABC):
             )
         try:
             with get_db_context() as db:
-                self.config.increment_usage(total_tokens, cost_usd=cost)
                 db.add(ModelUsageLog(
                     config_id=self.config.id,
                     provider=self.config.provider,

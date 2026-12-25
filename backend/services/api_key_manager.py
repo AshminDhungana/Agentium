@@ -512,12 +512,14 @@ class APIKeyManager:
                         THEN :now
                         ELSE last_spend_reset
                     END,
-                    total_requests = total_requests + 1,
-                    estimated_cost_usd = COALESCE(estimated_cost_usd, 0) + :cost_usd
+                    total_requests = COALESCE(total_requests, 0) + 1,
+                    total_tokens = COALESCE(total_tokens, 0) + :tokens_used,
+                    estimated_cost_usd = COALESCE(estimated_cost_usd, 0) + :cost_usd,
+                    last_used_at = :now
                 WHERE id = :key_id
                 RETURNING current_spend_usd, monthly_budget_usd
             """),
-            {"key_id": key_id, "cost_usd": cost_usd, "now": now},
+            {"key_id": key_id, "cost_usd": cost_usd, "tokens_used": tokens_used, "now": now},
         ).first()
 
         if row is None:
