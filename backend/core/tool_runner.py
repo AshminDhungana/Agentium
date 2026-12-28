@@ -73,6 +73,15 @@ async def run_tool_async(
     if timeout is None:
         timeout = tool_registry.get_tool_timeout(name) or settings.TOOL_TIMEOUT_DEFAULT
 
+    caller = agent_id if agent_id is not None else called_by
+    allowed, reason = tool_registry.is_authorized(name, caller)
+    if not allowed:
+        return {
+            **tool_registry.tier_denial_response(name, caller, reason),
+            "elapsed_ms": 0.0,
+            "tool_name": name,
+        }
+
     start = time.monotonic()
     elapsed_ms = lambda: (time.monotonic() - start) * 1000
 

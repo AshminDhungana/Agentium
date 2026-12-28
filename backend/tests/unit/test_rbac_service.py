@@ -98,8 +98,10 @@ def test_assign_role_non_admin_raises_forbidden():
 
 
 def test_expire_stale_delegations():
-    """Stale expired delegations are marked revoked."""
-    now = datetime.utcnow()
+    """Stale expired delegations are marked revoked and audited."""
+    from datetime import timezone
+
+    now = datetime.now(timezone.utc)
     del_expired = Delegation(
         id="del-1",
         grantor_id="g1",
@@ -108,11 +110,71 @@ def test_expire_stale_delegations():
         expires_at=now - timedelta(hours=1),
         revoked_at=None,
     )
-    
+
     db_mock = MagicMock()
     db_mock.query.return_value.filter.return_value.all.return_value = [del_expired]
 
     count = RBACService.expire_stale_delegations(db_mock)
     assert count == 1
     assert del_expired.revoked_at is not None
+    assert db_mock.add.called
+    audit_entry = db_mock.add.call_args[0][0]
+    assert audit_entry.action == "delegation_expired"
+    import json
+    assert json.loads(audit_entry.metadata_json)["delegation_id"] == "del-1"
+    assert db_mock.commit.called
+
+
+def test_delegation_is_active_handles_timezone_aware_expiry():
+    """Timezone-aware expires_at is compared safely against UTC now."""
+    from datetime import timezone
+
+    expired = Delegation(
+        grantor_id="g1",
+        grantee_id="g2",
+        capabilities=["veto"],
+        expires_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+    )
+    active = Delegation(
+        grantor_id="g1",
+        grantee_id="g2",
+        capabilities=["veto"],
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
+    assert expired.is_active is False
+    assert active.is_active is True
+
+
+def test_expire_stale_delegations_handles_timezone_aware_and_skips_future():
+    """expire_stale_delegations revokes only expired tz-aware records."""
+    from datetime import timezone
+
+    del_expired = Delegation(
+        id="del-exp",
+        grantor_id="g1",
+        grantee_id="g2",
+        capabilities=["veto"],
+        expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+        revoked_at=None,
+    )
+    del_future = Delegation(
+        id="del-fut",
+        grantor_id="g1",
+        grantee_id="g2",
+        capabilities=["veto"],
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        revoked_at=None,
+    )
+
+    db_mock = MagicMock()
+    db_mock.query.return_value.filter.return_value.all.return_value = [
+        del_expired,
+        del_future,
+    ]
+
+    count = RBACService.expire_stale_delegations(db_mock)
+    assert count == 1
+    assert del_expired.revoked_at is not None
+    assert del_future.revoked_at is None
+    assert db_mock.add.called
     assert db_mock.commit.called

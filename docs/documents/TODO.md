@@ -965,7 +965,7 @@ graph LR
 
 ## 19. Security & Safety
 
-> **Status**: 🟠 Partial (19/26 tasks done — `19.4` & `19.5` remaining, all P0) | **Owner**: `@security`, `@backend`
+> **Status**: 🟠 Partial (20/26 tasks done — `19.4.2`, `19.4.3` & `19.5` remaining, all P0) | **Owner**: `@security`, `@backend`
 > **Depends on**: Sections 2 (Auth), 3 (Database), 4 (API Gateway), 6 (Agent System), 8 (Tool System), 17 (MCP) | **Blocks**: Section 21.2 (Production Safety)
 > **Files**: `backend/core/security/`, `backend/core/security_checks.py`, `backend/core/security_middleware.py`, `backend/core/constitutional_guard.py`, `backend/core/uncertainty_detector.py`, `backend/core/response_validator.py`, `backend/services/rbac_service.py`
 
@@ -977,11 +977,11 @@ graph LR
 | 19.1 Constitutional Guard & Ethos Enforcement | 4 | 4 | 0 | 100% |
 | 19.2 Prompt Injection Resistance | 4 | 4 | 0 | 100% |
 | 19.3 PII Scrubbing & Session Isolation | 4 | 4 | 0 | 100% |
-| **19.4 Agent Tiering & Access Control** | **3** | **0** | **3** | **0%** |
+| **19.4 Agent Tiering & Access Control** | **3** | **1** | **2** | **33%** |
 | **19.5 Input Validation & Sanitization** | **4** | **0** | **4** | **0%** |
 | 19.6 Execution Safety | 4 | 4 | 0 | 100% |
 | 19.7 Uncertainty Detection | 3 | 3 | 0 | 100% |
-| **TOTAL** | **26** | **19** | **7** | **73%** |
+| **TOTAL** | **26** | **20** | **6** | **77%** |
 
 </details>
 
@@ -1004,7 +1004,7 @@ graph LR
   - [x] 19.3.4 — Credential data is never logged in plain text
 
 - [ ] **19.4 — Agent Tiering & Access Control** *(Sprint `19.4` · P0 · Effort: L · `@security`, `@backend`)*
-  - [ ] **19.4.1** `[P0 · L]` — Tier-based permissions are enforced (tools, actions per agent tier) — *`tool_registry.py` tier checks; delegation TTL expiry* *(Depends: `6.1`, `8.1` | Blocks: `21.2.4`)*
+  - [x] **19.4.1** `[P0 · L]` — Tier-based permissions are enforced (tools, actions per agent tier) — *`tool_registry.py` tier checks; delegation TTL expiry* *(Depends: `6.1`, `8.1` | Blocks: `21.2.4`)* *(Completed — `normalize_tier`/`is_authorized` across discovery & execution paths, `run_tool_async`, `ToolCreationService.execute_tool`, timezone-safe audited delegation expiry; 30 unit tests passing)*
   - [ ] **19.4.2** `[P0 · M]` — Task agents cannot escalate to council without proper flow — *Escalation path validation in `task_executor.py`* *(Depends: `6.2`, `10.2` | Blocks: `21.2.4`)*
   - [ ] **19.4.3** `[P0 · M]` — RBAC roles map correctly to API endpoint access — *Endpoint-level permission matrix* *(Depends: `2.4`, `4.3` | Blocks: `21.2.4`)*
 

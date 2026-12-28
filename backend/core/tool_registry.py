@@ -59,6 +59,78 @@ class ToolRegistry:
             return sorted(self.RESTRICTED_FOR_TASK)
         return []
 
+    @staticmethod
+    def normalize_tier(agent_id_or_tier: Optional[str]) -> Optional[str]:
+        """Normalize a concrete agent ID ('30001'), digit ('3'), or mask ('3xxxx') to 'Nxxxx'.
+
+        Returns None for empty values or the privileged internal 'system' caller.
+        """
+        if not agent_id_or_tier:
+            return None
+        value = str(agent_id_or_tier).strip()
+        if not value or value.lower() == "system":
+            return None
+        prefix = value[0]
+        if prefix.isdigit():
+            return f"{prefix}xxxx"
+        return value
+
+    def is_authorized(
+        self,
+        name: str,
+        agent_id_or_tier: Optional[str],
+    ) -> Tuple[bool, Optional[str]]:
+        """Check whether an agent ID or tier is authorized to invoke `name`.
+
+        Returns (True, None) when allowed, or (False, reason) when denied.
+        Only `None` (legacy internal call) and `'system'` bypass tier checks;
+        an explicitly supplied empty/whitespace identifier fails closed.
+        """
+        tool = self.get_tool(name)
+        if not tool:
+            return False, f"Tool '{name}' not found"
+
+        if agent_id_or_tier is None:
+            return True, None
+
+        raw = str(agent_id_or_tier).strip()
+        if not raw:
+            return False, f"Empty agent identifier is not authorized for tool '{name}'"
+        if raw.lower() == "system":
+            return True, None
+
+        tier = self.normalize_tier(raw)
+
+        if name in self.restricted_tools_for(tier):
+            return False, f"Tool '{name}' is restricted for tier '{tier}'"
+
+        authorized = tool.get("authorized_tiers", [])
+        if tier not in authorized:
+            return (
+                False,
+                f"Tier '{tier}' is not authorized to use tool '{name}' "
+                f"(allowed: {authorized})",
+            )
+        return True, None
+
+    def tier_denial_response(
+        self,
+        name: str,
+        caller: Optional[str],
+        reason: Optional[str],
+    ) -> Dict[str, Any]:
+        """Build a standardized tier authorization error response payload."""
+        return {
+            "status": "error",
+            "error": {
+                "type": "tier_authorization_error",
+                "message": reason,
+                "tool_name": name,
+                "agent_id": caller,
+                "tier": self.normalize_tier(caller),
+            },
+        }
+
     # ── Initialisation ─────────────────────────────────────────────────────────
 
     def _initialize_tools(self):
@@ -2098,9 +2170,12 @@ class ToolRegistry:
         return None
 
     def list_tools(self, agent_tier: str) -> Dict[str, Any]:
+        tier = self.normalize_tier(agent_tier) or agent_tier
         available: Dict[str, Any] = {}
         for name, tool in self.tools.items():
-            if agent_tier not in tool["authorized_tiers"]:
+            if tier not in tool.get("authorized_tiers", []):
+                continue
+            if name in self.restricted_tools_for(tier):
                 continue
             descriptor: Dict[str, Any] = {
                 "description": tool["description"],
@@ -2124,8 +2199,21 @@ class ToolRegistry:
         tool = self.get_tool(name)
         if not tool:
             return {"status": "error", "error": f"Tool '{name}' not found"}
+
+        caller = kwargs.get("agent_id")
+        if caller is not None:
+            allowed, reason = self.is_authorized(name, caller)
+            if not allowed:
+                return self.tier_denial_response(name, caller, reason)
+
         try:
             fn = tool["function"]
+            sig = inspect.signature(fn)
+            has_var_kw = any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            )
+            if "agent_id" in kwargs and "agent_id" not in sig.parameters and not has_var_kw:
+                kwargs.pop("agent_id")
             if inspect.iscoroutinefunction(fn):
                 try:
                     loop = asyncio.get_running_loop()
@@ -2167,6 +2255,11 @@ class ToolRegistry:
         # These are not part of the tool's public schema
         db = kwargs.pop("db", None)
         agent_id = kwargs.pop("agent_id", None)
+
+        if agent_id is not None:
+            allowed, reason = self.is_authorized(name, agent_id)
+            if not allowed:
+                return self.tier_denial_response(name, agent_id, reason)
 
         # NEW: Validate parameters against Pydantic model
         model = tool.get("pydantic_model")
@@ -2278,11 +2371,12 @@ class ToolRegistry:
         Moonshot, Azure, Gemini (OpenAI-compat), Ollama, llama.cpp, LM Studio.
         Deprecated tools are excluded.
         """
+        norm_tier = self.normalize_tier(tier) or tier
         result: List[Dict[str, Any]] = []
         for name, tool in self.tools.items():
-            if tier not in tool.get("authorized_tiers", []):
+            if norm_tier not in tool.get("authorized_tiers", []):
                 continue
-            if name in self.restricted_tools_for(tier):
+            if name in self.restricted_tools_for(norm_tier):
                 continue
             if tool.get("deprecated"):
                 continue
@@ -2308,11 +2402,12 @@ class ToolRegistry:
         Used exclusively by AnthropicProvider.generate_with_tools().
         Deprecated tools are excluded.
         """
+        norm_tier = self.normalize_tier(tier) or tier
         result: List[Dict[str, Any]] = []
         for name, tool in self.tools.items():
-            if tier not in tool.get("authorized_tiers", []):
+            if norm_tier not in tool.get("authorized_tiers", []):
                 continue
-            if name in self.restricted_tools_for(tier):
+            if name in self.restricted_tools_for(norm_tier):
                 continue
             if tool.get("deprecated"):
                 continue

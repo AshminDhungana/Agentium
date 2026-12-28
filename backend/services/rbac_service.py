@@ -3,7 +3,7 @@ RBAC Service
 Provides core logic for role-based access control and capability delegation.
 """
 from typing import List, Optional, Set
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 from fastapi import status
@@ -265,17 +265,39 @@ class RBACService:
     @staticmethod
     def expire_stale_delegations(db: Session) -> int:
         """Scan and auto-revoke any delegations that have passed their expiry time."""
-        now = datetime.utcnow()
-        stale_delegations = db.query(Delegation).filter(
+        now = datetime.now(timezone.utc)
+        candidates = db.query(Delegation).filter(
             Delegation.revoked_at == None,
             Delegation.expires_at != None,
-            Delegation.expires_at < now
         ).all()
 
         count = 0
-        for delegation in stale_delegations:
-            delegation.revoke()
-            count += 1
+        for delegation in candidates:
+            expires = (
+                delegation.expires_at.replace(tzinfo=timezone.utc)
+                if delegation.expires_at.tzinfo is None
+                else delegation.expires_at
+            )
+            if now >= expires:
+                delegation.revoke()
+                audit_entry = AuditLog.log(
+                    level=AuditLevel.INFO,
+                    category=AuditCategory.AUTHORIZATION,
+                    actor_type="system",
+                    actor_id="RBAC_EXPIRY_MONITOR",
+                    action="delegation_expired",
+                    target_type="user",
+                    target_id=delegation.grantee_id,
+                    description=f"Auto-revoked expired delegation {delegation.id}",
+                    success=True,
+                    meta_data={
+                        "delegation_id": delegation.id,
+                        "grantor_id": delegation.grantor_id,
+                        "expires_at": delegation.expires_at.isoformat(),
+                    },
+                )
+                db.add(audit_entry)
+                count += 1
 
         if count > 0:
             db.commit()

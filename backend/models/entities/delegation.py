@@ -5,7 +5,7 @@ Records capability delegations between users (sovereigns).
 Supports time-limited grants, emergency overrides, and revocation.
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, JSON, func
 from sqlalchemy.orm import relationship
@@ -60,13 +60,20 @@ class Delegation(Base):
         """Whether this delegation is currently in effect."""
         if self.revoked_at is not None:
             return False
-        if self.expires_at and datetime.utcnow() > self.expires_at:
-            return False
+        if self.expires_at is not None:
+            now = datetime.now(timezone.utc)
+            expires = (
+                self.expires_at.replace(tzinfo=timezone.utc)
+                if self.expires_at.tzinfo is None
+                else self.expires_at
+            )
+            if now >= expires:
+                return False
         return True
 
     def revoke(self) -> None:
         """Mark the delegation as revoked."""
-        self.revoked_at = datetime.utcnow()
+        self.revoked_at = datetime.now(timezone.utc)
 
     def to_dict(self) -> dict:
         return {

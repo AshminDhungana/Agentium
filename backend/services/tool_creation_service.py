@@ -324,6 +324,11 @@ class ToolCreationService:
                 ctx.set_error(f"Tool '{tool_name}' not found in registry")
                 return {"status": "error", "error": f"Tool '{tool_name}' not found"}
 
+            allowed, reason = tool_registry.is_authorized(tool_name, called_by)
+            if not allowed:
+                ctx.set_error(reason)
+                return tool_registry.tier_denial_response(tool_name, called_by, reason)
+
             # Inject db + agent_id for tools whose signatures declare them
             # (e.g. deep_think_tool).  Uses inspect so every existing tool
             # is completely unaffected — they don't declare these params.
