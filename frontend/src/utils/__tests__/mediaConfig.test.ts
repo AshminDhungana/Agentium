@@ -14,7 +14,6 @@ import {
   serializeMediaParams,
   validateMediaParams,
   type MediaModality,
-  type MediaParamValues,
 } from '@/utils/mediaConfig';
 
 describe('media config provider capabilities', () => {
