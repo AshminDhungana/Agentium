@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useCallback, Component, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
     Plus,
     AlertCircle,
@@ -28,6 +29,12 @@ import { useModelConfigs } from '@/hooks/useModelConfigs';
 import { formatTokenCount } from '@/utils/time';
 import { useWebSocketStore } from '@/store/websocketStore';
 import { getProviderMeta } from '@/constants/providerMeta';
+import {
+    configMatchesModalityFilter,
+    getStudioReadiness,
+    isValidModalityFilter,
+    type ModalityFilter,
+} from '@/utils/mediaConfig';
 
 // ─── Error Boundary ───────────────────────────────────────────────────────────
 //
@@ -126,7 +133,22 @@ const SummaryCard: React.FC<{
 const ModelsPageInner: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
     const [editingConfig, setEditingConfig] = useState<import('@/types').ModelConfig | null>(null);
-    const [modalityFilter, setModalityFilter] = useState<'all' | 'text' | 'video' | 'audio'>('all');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const rawModalityParam = searchParams.get('modality');
+    const modalityFilter: ModalityFilter = isValidModalityFilter(rawModalityParam)
+        ? rawModalityParam
+        : 'all';
+
+    const changeModalityFilter = useCallback((next: ModalityFilter) => {
+        setSearchParams(
+            (prev) => {
+                const params = new URLSearchParams(prev);
+                params.set('modality', next);
+                return params;
+            },
+            { replace: true },
+        );
+    }, [setSearchParams]);
 
     const {
         configs,
@@ -146,37 +168,15 @@ const ModelsPageInner: React.FC = () => {
         setPendingDeleteId,
     } = useModelConfigs();
 
-    // Helper to get modality from provider
-    const getProviderModality = useCallback((provider: string): 'text' | 'video' | 'audio' | 'multi' => {
-        const id = provider.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-        // Multi-modal providers
-        if (id.includes('replicate')) return 'multi';
-        if (id.includes('openai') && !id.includes('tts')) return 'multi'; // OpenAI supports text + audio
-
-        // Video providers
-        if (id.includes('luma') || id.includes('runway') || id.includes('kling') ||
-            id.includes('minimax') || id.includes('comfyui')) return 'video';
-
-        // Audio providers
-        if (id.includes('elevenlabs') || id.includes('tts') || id.includes('kokoro') ||
-            id.includes('edge') || id.includes('musicgen') || id.includes('suno')) return 'audio';
-
-        // Default text
-        return 'text';
-    }, []);
-
-    // Filter configs by modality
+    // Filter configs by stored/effective modality
     const filteredConfigs = useMemo(() => {
         if (modalityFilter === 'all') return configs;
-        return configs.filter(config => {
-            const modality = getProviderModality(config.provider);
-            if (modalityFilter === 'text') {
-                return modality === 'text' || modality === 'multi';
-            }
-            return modality === modalityFilter;
-        });
-    }, [configs, modalityFilter, getProviderModality]);
+        return configs.filter((config) =>
+            configMatchesModalityFilter(config, modalityFilter),
+        );
+    }, [configs, modalityFilter]);
+
+    const readiness = useMemo(() => getStudioReadiness(configs), [configs]);
 
     // Notify the WebSocket store when an API key is saved for the first time so
     // it can exit the silent "no API key yet" state and reconnect immediately —
@@ -289,6 +289,80 @@ const ModelsPageInner: React.FC = () => {
                     />
                 </div>
 
+                {/* ── Studio readiness banner ─────────────────────────────── */}
+                <div
+                    className={`mb-6 p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center gap-3 ${
+                        readiness.ready
+                            ? 'bg-green-50 dark:bg-green-500/10 border-green-200 dark:border-green-500/20'
+                            : 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20'
+                    }`}
+                    role="status"
+                    aria-live="polite"
+                    aria-label={
+                        readiness.ready
+                            ? 'Studio readiness: ready'
+                            : 'Studio readiness: setup incomplete'
+                    }
+                >
+                    {readiness.ready ? (
+                        <CheckCircle2
+                            className="w-5 h-5 text-green-600 dark:text-green-400 shrink-0"
+                            aria-hidden="true"
+                        />
+                    ) : (
+                        <AlertCircle
+                            className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0"
+                            aria-hidden="true"
+                        />
+                    )}
+                    <div className="flex-1">
+                        <p
+                            className={`font-semibold text-sm ${
+                                readiness.ready
+                                    ? 'text-green-900 dark:text-green-300'
+                                    : 'text-amber-900 dark:text-amber-200'
+                            }`}
+                        >
+                            {readiness.ready ? 'Studio Ready' : 'Studio setup incomplete'}
+                        </p>
+                        <p
+                            className={`text-sm mt-0.5 ${
+                                readiness.ready
+                                    ? 'text-green-800 dark:text-green-300'
+                                    : 'text-amber-800 dark:text-amber-300'
+                            }`}
+                        >
+                            {readiness.ready
+                                ? 'Active video and audio providers are configured for Studio generation.'
+                                : `Studio needs an active ${readiness.missing
+                                      .map((m) => `${m} provider`)
+                                      .join(' and an active ')}.`}
+                        </p>
+                        {readiness.ready && (
+                            <p className="text-xs text-green-700 dark:text-green-400 mt-1">
+                                {readiness.image
+                                    ? 'Image/keyframe generation is available.'
+                                    : 'Image/keyframe generation is optional and not configured.'}
+                            </p>
+                        )}
+                    </div>
+                    {!readiness.ready && (
+                        <div className="flex flex-wrap gap-2">
+                            {readiness.missing.map((missing) => (
+                                <button
+                                    key={missing}
+                                    type="button"
+                                    onClick={() => changeModalityFilter(missing)}
+                                    aria-label={`Show ${missing} providers`}
+                                    className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20 rounded-lg text-sm font-medium transition-colors duration-150"
+                                >
+                                    Show {missing} providers
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
                 {/* ── Modality Filter Tabs ────────────────────────────────────── */}
                 <div className="mb-6 flex items-center gap-4 flex-wrap" role="group" aria-label="Filter by modality">
                     <span className="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
@@ -304,7 +378,7 @@ const ModelsPageInner: React.FC = () => {
                         ].map(({ value, label, icon: Icon }) => (
                             <button
                                 key={value}
-                                onClick={() => setModalityFilter(value as 'all' | 'text' | 'video' | 'audio')}
+                                onClick={() => changeModalityFilter(value as ModalityFilter)}
                                 role="radio"
                                 aria-checked={modalityFilter === value}
                                 className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-150 ${
