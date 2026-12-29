@@ -33,6 +33,19 @@ import { ProviderLogo } from '@/components/models/ProviderLogo';
 import type { ModelConfig, ProviderInfo, ProviderType, TestProviderCredentialsRequest, ValidateProviderConfigRequest, ProviderValidationResponse } from '@/types';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { RateLimitField } from './RateLimitField';
+import {
+    getDefaultModality,
+    getMediaFieldDescriptors,
+    getMediaParamValues,
+    getProviderModalities,
+    isMultiModalityProvider,
+    MODALITY_LABELS,
+    resolveConfigModality,
+    serializeMediaParams,
+    validateMediaParams,
+    type MediaModality,
+    type MediaParamValues,
+} from '@/utils/mediaConfig';
 
 type Effort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 
@@ -336,6 +349,30 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
     // A value of `null` means the model is free / has no price → suppress.
     const [pricingMap, setPricingMap] = useState<PricingMap | null>(null);
 
+    // ── Media modality + provider-specific extra_params ────────────────────
+    const [modality, setModality] = useState<MediaModality>('text');
+    const [mediaParams, setMediaParams] = useState<MediaParamValues>({});
+
+    const mediaDescriptors = useMemo(
+        () => getMediaFieldDescriptors(formData.provider, modality),
+        [formData.provider, modality],
+    );
+    const mediaErrors = useMemo(
+        () => validateMediaParams(mediaParams, mediaDescriptors),
+        [mediaParams, mediaDescriptors],
+    );
+    const hasMediaErrors = Object.keys(mediaErrors).length > 0;
+
+    // Preserve unknown extra_params only when editing the same provider.
+    // For new configs or a provider switch, start from an empty object so
+    // stale provider-specific keys never carry over.
+    const existingExtraParams =
+        initialConfig && initialConfig.provider === formData.provider
+            ? initialConfig.extra_params
+            : undefined;
+    const buildExtraParams = () =>
+        serializeMediaParams(mediaParams, existingExtraParams, mediaDescriptors);
+
     // ── Load providers on mount ────────────────────────────────────────────
 
     useEffect(() => {
@@ -383,6 +420,17 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                 requests_per_minute: initialConfig.requests_per_minute || 60,
                 effort: (initialConfig.effort || 'none') as Effort,
             });
+            const resolvedModality = resolveConfigModality(
+                initialConfig.provider,
+                initialConfig.modality,
+            );
+            setModality(resolvedModality);
+            setMediaParams(
+                getMediaParamValues(
+                    initialConfig.extra_params,
+                    getMediaFieldDescriptors(initialConfig.provider, resolvedModality),
+                ),
+            );
         }
     }, [initialConfig, providers]);
 
@@ -391,6 +439,8 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
     const selectProvider = (provider: ProviderInfo) => {
         setSelectedProvider(provider);
         setIsUniversal(false);
+        setModality(getDefaultModality(provider.id));
+        setMediaParams({});
         setFormData(prev => ({
             ...prev,
             provider: provider.id as ProviderType,
@@ -405,6 +455,8 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
     const handleUniversalSelect = () => {
         setIsUniversal(true);
         setSelectedProvider(null);
+        setModality('text');
+        setMediaParams({});
         setFormData(prev => ({
             ...prev,
             provider: 'custom' as ProviderType,
@@ -562,6 +614,10 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
     };
 
     const handleTestConnection = async () => {
+        if (hasMediaErrors) {
+            setError('Please fix the media default fields before testing the connection.');
+            return;
+        }
         setTesting(true);
         setTestResult(null);
         setError(null);
@@ -587,6 +643,8 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                 timeout_seconds: formData.timeout,
                 requests_per_minute: formData.requests_per_minute,
                 effort: formData.effort,
+                modality,
+                extra_params: buildExtraParams(),
                 ...(formData.provider === 'local'
                     ? { local_server_url: formData.local_server_url }
                     : formData.api_base_url
@@ -635,13 +693,22 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
         // Bail before any network call — the backend rejects these with an
         // opaque 422 that previously crashed the view (React #31). Surface a
         // clear, human-readable message instead.
-        if (hasBlockingValidationErrors) {
+        if (hasBlockingValidationErrors || hasMediaErrors) {
             const missing: string[] = [];
             if (configNameMissing) missing.push('Configuration Name');
             if (modelMissing) missing.push('Model');
             if (providerNameMissing) missing.push('Provider Name');
             if (apiKeyMissing) missing.push('API Key');
-            setError(`Please fill in the required field(s): ${missing.join(', ')}`);
+
+            const messages: string[] = [];
+            if (missing.length > 0) {
+                messages.push(`Please fill in the required field(s): ${missing.join(', ')}`);
+            }
+            for (const field of mediaDescriptors) {
+                const message = mediaErrors[field.key];
+                if (message) messages.push(`${field.label}: ${message}`);
+            }
+            setError(messages.join(' '));
             setIsLoading(false);
             return;
         }
@@ -660,6 +727,8 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                 is_default: formData.is_default,
                 requests_per_minute: formData.requests_per_minute,
                 effort: formData.effort,
+                modality,
+                extra_params: buildExtraParams(),
                 ...(formData.api_key ? { api_key: formData.api_key } : {}),
                 ...(formData.provider === 'local'
                     ? { local_server_url: formData.local_server_url }
@@ -1192,6 +1261,125 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                             )}
                         </div>
 
+                        {/* Modality selector — only for providers with multiple modalities */}
+                        {isMultiModalityProvider(formData.provider) && (
+                            <div>
+                                <label htmlFor="modality" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                                    Modality
+                                </label>
+                                <select
+                                    id="modality"
+                                    name="modality"
+                                    value={modality}
+                                    onChange={(e) => setModality(e.target.value as MediaModality)}
+                                    className={inputCls}
+                                    aria-describedby="modality_help"
+                                >
+                                    {getProviderModalities(formData.provider).map((m) => (
+                                        <option key={m} value={m}>{MODALITY_LABELS[m]}</option>
+                                    ))}
+                                </select>
+                                <p id="modality_help" className="text-xs text-gray-600 dark:text-gray-500 mt-1.5">
+                                    Which kind of model this configuration is used for.
+                                </p>
+                            </div>
+                        )}
+
+                        {/* Provider-specific media defaults */}
+                        {mediaDescriptors.length > 0 && (
+                            <div className="bg-gray-50 dark:bg-[#0f1117] border border-gray-100 dark:border-[#1e2535] rounded-xl p-5">
+                                <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
+                                    <Settings className="w-4 h-4 text-gray-600 dark:text-gray-400" aria-hidden="true" />
+                                    Media Defaults
+                                </h4>
+                                <p className="text-xs text-gray-600 dark:text-gray-500 mb-4">
+                                    Optional defaults stored with this provider configuration.
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    {mediaDescriptors.map((field) => {
+                                        const error = mediaErrors[field.key];
+                                        const fieldId = `media_${field.key}`;
+                                        const errorId = `${fieldId}_error`;
+                                        const helpId = `${fieldId}_help`;
+                                        const describedBy = [
+                                            field.helpText ? helpId : null,
+                                            error ? errorId : null,
+                                        ].filter(Boolean).join(' ') || undefined;
+                                        const value = mediaParams[field.key] ?? '';
+                                        const setValue = (next: string) =>
+                                            setMediaParams((prev) => ({ ...prev, [field.key]: next }));
+                                        const fieldClass = `${inputCls} ${error ? 'border-red-500 dark:border-red-500/60' : ''} ${field.key === 'workflow_json' ? 'font-mono' : ''}`;
+
+                                        return (
+                                            <div
+                                                key={field.key}
+                                                className={field.key === 'workflow_json' ? 'sm:col-span-2' : undefined}
+                                            >
+                                                <label
+                                                    htmlFor={fieldId}
+                                                    className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5"
+                                                >
+                                                    {field.label}
+                                                </label>
+                                                {field.type === 'select' ? (
+                                                    <select
+                                                        id={fieldId}
+                                                        value={value}
+                                                        onChange={(e) => setValue(e.target.value)}
+                                                        className={fieldClass}
+                                                        aria-invalid={Boolean(error)}
+                                                        aria-describedby={describedBy}
+                                                    >
+                                                        <option value="">Provider default</option>
+                                                        {field.options?.map((option) => (
+                                                            <option key={option.value} value={option.value}>
+                                                                {option.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                ) : field.type === 'textarea' ? (
+                                                    <textarea
+                                                        id={fieldId}
+                                                        rows={4}
+                                                        value={value}
+                                                        onChange={(e) => setValue(e.target.value)}
+                                                        className={fieldClass}
+                                                        placeholder={field.placeholder}
+                                                        aria-invalid={Boolean(error)}
+                                                        aria-describedby={describedBy}
+                                                    />
+                                                ) : (
+                                                    <input
+                                                        id={fieldId}
+                                                        type={field.type === 'number' ? 'number' : 'text'}
+                                                        value={value}
+                                                        onChange={(e) => setValue(e.target.value)}
+                                                        className={fieldClass}
+                                                        placeholder={field.placeholder}
+                                                        min={field.min}
+                                                        max={field.max}
+                                                        step={field.step}
+                                                        aria-invalid={Boolean(error)}
+                                                        aria-describedby={describedBy}
+                                                    />
+                                                )}
+                                                {field.helpText && (
+                                                    <p id={helpId} className="text-xs text-gray-600 dark:text-gray-500 mt-1.5">
+                                                        {field.helpText}
+                                                    </p>
+                                                )}
+                                                {error && (
+                                                    <p id={errorId} className="text-xs text-red-600 dark:text-red-400 mt-1.5">
+                                                        {error}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Advanced Settings */}
                         <div className="bg-gray-50 dark:bg-[#0f1117] border border-gray-100 dark:border-[#1e2535] rounded-xl p-5">
                             <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
@@ -1273,7 +1461,7 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                         <button
                             type="button"
                             onClick={handleTestConnection}
-                            disabled={testing || !formData.default_model || apiKeyMissing}
+                            disabled={testing || !formData.default_model || apiKeyMissing || hasMediaErrors}
                             aria-label="Test connection with current settings"
                             className="w-full py-2.5 bg-gray-100 dark:bg-[#1e2535] hover:bg-gray-200 dark:hover:bg-[#2a3347] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#2a3347] rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
@@ -1313,7 +1501,7 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                             </button>
                             <button
                                 type="submit"
-                                disabled={isLoading || hasBlockingValidationErrors}
+                                disabled={isLoading || hasBlockingValidationErrors || hasMediaErrors}
                                 aria-label={initialConfig ? 'Update configuration' : 'Create configuration'}
                                 className="flex-1 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
                             >
