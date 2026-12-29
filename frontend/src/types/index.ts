@@ -190,6 +190,8 @@ export interface ChannelHealthDetail {
 
 // ─── Provider / Model types ───────────────────────────────────────────────────
 
+export type ModelModality = 'text' | 'video' | 'audio';
+
 export type ProviderType =
     | 'openai'
     | 'anthropic'
@@ -233,6 +235,10 @@ export interface ProviderInfo {
     supports_text: boolean;
     supports_video: boolean;
     supports_audio: boolean;
+    /** Provider can generate still/reference images (Identity Vault keyframes). */
+    supports_image?: boolean;
+    /** Provider's generated video clips may include a native audio track. */
+    supports_native_audio?: boolean;
 }
 
 export interface ModelConfig {
@@ -247,6 +253,10 @@ export interface ModelConfig {
     api_base_url?: string;
     local_server_url?: string;
     status: 'active' | 'inactive' | 'testing' | 'error';
+    /** Effective modality stored for this config; legacy rows may omit it. */
+    modality?: ModelModality;
+    /** Provider-specific media defaults (aspect ratio, clip duration, voice, speed, workflow). */
+    extra_params?: Record<string, unknown>;
     is_default: boolean;
     settings: {
         max_tokens: number;

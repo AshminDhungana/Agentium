@@ -1,6 +1,7 @@
 import { api } from './api';
 import type {
     ModelConfig,
+    ModelModality,
     ProviderInfo,
     TestResult,
     UniversalProviderInput,
@@ -59,6 +60,8 @@ export const modelsApi = {
         tokens_per_minute?: number;
         max_concurrent_requests?: number;
         effort?: string;
+        modality?: ModelModality;
+        extra_params?: Record<string, unknown>;
     }): Promise<ModelConfig> => {
         const response = await api.post('/api/v1/models/configs', config);
         return response.data;
@@ -86,6 +89,8 @@ export const modelsApi = {
         tokens_per_minute?: number;
         max_concurrent_requests?: number;
         effort?: string;
+        modality?: ModelModality;
+        extra_params?: Record<string, unknown>;
     }>): Promise<ModelConfig> => {
         const response = await api.put(`/api/v1/models/configs/${configId}`, updates);
         return response.data;
