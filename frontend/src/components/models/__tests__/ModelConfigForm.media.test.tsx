@@ -302,6 +302,42 @@ describe('ModelConfigForm media provider UX', () => {
     expect(payload).toMatchObject({ modality: 'video', extra_params: {} });
   });
 
+  it('prunes modality-specific extras when an edited multi-modality config switches modality', async () => {
+    const initialConfig: ModelConfig = {
+      id: 'cfg-openai-audio',
+      provider: 'openai',
+      config_name: 'OpenAI Audio',
+      default_model: 'gpt-4o-audio-preview',
+      available_models: ['gpt-4o-audio-preview'],
+      status: 'active',
+      is_default: false,
+      settings: { max_tokens: 4000, temperature: 0.7, top_p: 0.9, timeout: 60 },
+      total_usage: { requests: 0, tokens: 0, cost_usd: 0 },
+      requests_per_minute: 60,
+      modality: 'audio',
+      extra_params: { speed: 1.2, custom_flag: true },
+    };
+
+    render(
+      <ModelConfigForm initialConfig={initialConfig} onSave={vi.fn()} onCancel={vi.fn()} />,
+    );
+    await screen.findByRole('heading', { name: /Configure/ });
+
+    expect(screen.getByLabelText('Speech Speed')).toHaveValue(1.2);
+    fireEvent.change(screen.getByLabelText('Modality'), { target: { value: 'text' } });
+    expect(screen.queryByLabelText('Speech Speed')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Update configuration' }));
+
+    await waitFor(() => expect(mocks.updateConfig).toHaveBeenCalledTimes(1));
+    const [id, payload] = mocks.updateConfig.mock.calls[0];
+    expect(id).toBe('cfg-openai-audio');
+    expect(payload).toMatchObject({
+      modality: 'text',
+      extra_params: { custom_flag: true },
+    });
+    expect(payload.extra_params).not.toHaveProperty('speed');
+  });
+
   it('sends modality and extra_params when testing a connection', async () => {
     renderCreateForm();
     await selectProvider('Luma AI');

@@ -102,6 +102,20 @@ describe('getMediaFieldDescriptors', () => {
     expect(speed.max).toBe(2);
     expect(speed.step).toBe(0.05);
   });
+
+  it('uses readable text in media field help copy', () => {
+    const video = getMediaFieldDescriptors('luma', 'video');
+    const audio = getMediaFieldDescriptors('elevenlabs', 'audio');
+    const help = [...video, ...audio]
+      .map((field) => field.helpText ?? '')
+      .join(' ');
+
+    expect(help).not.toMatch(/â€|Ã|Â/);
+    expect(audio.find((field) => field.key === 'speed')?.helpText).toContain('0.5–2.0');
+    expect(video.find((field) => field.key === 'max_clip_duration_seconds')?.helpText).toContain(
+      '4–15',
+    );
+  });
 });
 
 describe('validateMediaParams', () => {
@@ -196,6 +210,25 @@ describe('serializeMediaParams', () => {
       descriptors,
     );
     expect(result).toEqual({ aspect_ratio: '9:16' });
+  });
+
+  it('drops recognized keys that are not valid for the active descriptors', () => {
+    const descriptors = getMediaFieldDescriptors('openai', 'audio');
+    const result = serializeMediaParams(
+      { speed: '1.2' },
+      { aspect_ratio: '16:9', max_clip_duration_seconds: 10, speed: 1.0, custom_flag: true },
+      descriptors,
+    );
+    expect(result).toEqual({ speed: 1.2, custom_flag: true });
+  });
+
+  it('drops all recognized keys when the active modality has no media fields', () => {
+    const result = serializeMediaParams(
+      {},
+      { speed: 1.2, voice_id: 'voice-abc', custom_flag: true },
+      [],
+    );
+    expect(result).toEqual({ custom_flag: true });
   });
 
   it('prefills values from extra_params', () => {

@@ -168,6 +168,14 @@ export interface MediaFieldDescriptor {
 export type MediaParamValues = Partial<Record<MediaParamKey, string>>;
 export type MediaParamErrors = Partial<Record<MediaParamKey, string>>;
 
+const RECOGNIZED_MEDIA_PARAM_KEYS: readonly MediaParamKey[] = [
+  'aspect_ratio',
+  'max_clip_duration_seconds',
+  'workflow_json',
+  'voice_id',
+  'speed',
+];
+
 const ASPECT_RATIO_OPTIONS: MediaFieldOption[] = [
   { value: '16:9', label: '16:9 (landscape)' },
   { value: '9:16', label: '9:16 (portrait)' },
@@ -182,7 +190,7 @@ const SPEED_FIELD: MediaFieldDescriptor = {
   max: 2,
   step: 0.05,
   placeholder: 'Provider default',
-  helpText: 'Playback speed multiplier (0.5â€“2.0). Leave empty for the provider default.',
+  helpText: 'Playback speed multiplier (0.5–2.0). Leave empty for the provider default.',
 };
 
 export function getMediaFieldDescriptors(
@@ -212,7 +220,7 @@ export function getMediaFieldDescriptors(
         max: 15,
         step: 1,
         placeholder: 'Provider default',
-        helpText: 'Maximum length of a generated clip (4â€“15 seconds).',
+        helpText: 'Maximum length of a generated clip (4–15 seconds).',
       },
     ];
     if (id === 'COMFYUI_LOCAL') {
@@ -289,6 +297,16 @@ export function serializeMediaParams(
   descriptors: MediaFieldDescriptor[],
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...(existingExtraParams ?? {}) };
+  const activeKeys = new Set(descriptors.map((field) => field.key));
+
+  // Recognized keys that do not apply to the active modality/provider are
+  // pruned so stale defaults never survive a modality switch. Unknown keys
+  // are preserved untouched.
+  for (const key of RECOGNIZED_MEDIA_PARAM_KEYS) {
+    if (!activeKeys.has(key)) {
+      delete result[key];
+    }
+  }
 
   for (const field of descriptors) {
     const raw = (values[field.key] ?? '').trim();

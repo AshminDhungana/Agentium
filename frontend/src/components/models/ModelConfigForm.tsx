@@ -373,6 +373,16 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
     const buildExtraParams = () =>
         serializeMediaParams(mediaParams, existingExtraParams, mediaDescriptors);
 
+    const handleModalityChange = (next: MediaModality) => {
+        setModality(next);
+        setMediaParams(
+            getMediaParamValues(
+                existingExtraParams,
+                getMediaFieldDescriptors(formData.provider, next),
+            ),
+        );
+    };
+
     // ── Load providers on mount ────────────────────────────────────────────
 
     useEffect(() => {
@@ -1271,7 +1281,7 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                                     id="modality"
                                     name="modality"
                                     value={modality}
-                                    onChange={(e) => setModality(e.target.value as MediaModality)}
+                                    onChange={(e) => handleModalityChange(e.target.value as MediaModality)}
                                     className={inputCls}
                                     aria-describedby="modality_help"
                                 >
