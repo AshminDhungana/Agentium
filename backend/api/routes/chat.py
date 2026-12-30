@@ -783,7 +783,8 @@ async def _stream_response(
                     )
             if readiness_guidance:
                 full_text = f"{full_text}\n\n{readiness_guidance}".strip()
-                yield f"data: {json.dumps({'type': 'content', 'content': f'\n\n{readiness_guidance}'})}\n\n"
+                guidance_chunk = f"\n\n{readiness_guidance}"
+                yield f"data: {json.dumps({'type': 'content', 'content': guidance_chunk})}\n\n"
 
         message_id = str(uuid.uuid4())
 
