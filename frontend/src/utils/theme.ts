@@ -1,5 +1,18 @@
-const TRANSITION_DURATION_MS = 240;
 const STORAGE_KEY = 'theme';
+
+type DocumentWithViewTransition = Document & {
+  startViewTransition?: (updateCallback: () => void) => { finished?: Promise<void> };
+};
+
+let pendingFrame: number | null = null;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 /**
  * Reads the current dark-mode state from the document root.
@@ -8,22 +21,15 @@ export function isDarkMode(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 }
 
-/**
- * Applies a dark/light theme in a single coordinated step and opens a short
- * "theme-transition" window on <html> so every themed property (backgrounds,
- * borders, text, icons, shadows) animates with identical timing.
- *
- * Without that window, Tailwind `dark:` utilities and the `--c-*` CSS variables
- * flip instantly while only elements with an explicit `transition-*` class
- * animate — producing a janky, out-of-sync switch. The window closes after the
- * transition so normal interactions (hover/focus) keep their own transitions.
- */
-export function setDarkMode(next: boolean): void {
-  if (typeof document === 'undefined') return;
+function applyTheme(next: boolean): void {
   const root = document.documentElement;
 
-  root.classList.add('theme-transition');
+  root.classList.add('theme-switching');
   root.classList.toggle('dark', next);
+
+  // Force a style flush so all elements commit the new theme without starting
+  // staggered/inherited CSS transitions (which cause background-before-text lag).
+  void root.offsetHeight;
 
   try {
     localStorage.setItem(STORAGE_KEY, next ? 'dark' : 'light');
@@ -33,10 +39,38 @@ export function setDarkMode(next: boolean): void {
 
   window.dispatchEvent(new Event('agentium:theme-change'));
 
-  window.clearTimeout((setDarkMode as unknown as { _t?: number })._t);
-  (setDarkMode as unknown as { _t?: number })._t = window.setTimeout(() => {
-    root.classList.remove('theme-transition');
-  }, TRANSITION_DURATION_MS);
+  if (pendingFrame !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(pendingFrame);
+  }
+  if (typeof requestAnimationFrame === 'function') {
+    pendingFrame = requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+      pendingFrame = null;
+    });
+  } else {
+    root.classList.remove('theme-switching');
+  }
+}
+
+/**
+ * Applies a dark/light theme atomically so backgrounds, gradients, borders, and
+ * inherited text colors never desync mid-transition.
+ *
+ * When the browser supports the View Transitions API and reduced motion is not
+ * requested, the swap is wrapped in `document.startViewTransition` so the full
+ * old and new UI snapshots cross-fade together. Otherwise it falls back to an
+ * instant atomic swap.
+ */
+export function setDarkMode(next: boolean): void {
+  if (typeof document === 'undefined') return;
+
+  const doc = document as DocumentWithViewTransition;
+  if (typeof doc.startViewTransition === 'function' && !prefersReducedMotion()) {
+    doc.startViewTransition(() => applyTheme(next));
+    return;
+  }
+
+  applyTheme(next);
 }
 
 /**

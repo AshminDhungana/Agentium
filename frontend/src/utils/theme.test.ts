@@ -1,33 +1,65 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isDarkMode, setDarkMode, toggleTheme } from './theme';
 
-const TRANSITION_DURATION_MS = 240;
-
-function fireThemeChange() {
-  window.dispatchEvent(new Event('agentium:theme-change'));
-}
+type DocumentWithViewTransition = Document & {
+  startViewTransition?: (updateCallback: () => void) => { finished?: Promise<void> };
+};
 
 describe('theme utils', () => {
+  const originalStartViewTransition = (document as DocumentWithViewTransition).startViewTransition;
+  const originalMatchMedia = window.matchMedia;
+
+  let rafCallbacks: FrameRequestCallback[];
+
   beforeEach(() => {
-    document.documentElement.classList.remove('dark', 'theme-transition');
+    document.documentElement.classList.remove('dark', 'theme-switching');
     localStorage.clear();
-    vi.useFakeTimers();
+    delete (document as DocumentWithViewTransition).startViewTransition;
+
+    rafCallbacks = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
   });
 
   afterEach(() => {
-    vi.useRealTimers();
-    document.documentElement.classList.remove('dark', 'theme-transition');
+    vi.unstubAllGlobals();
+    if (originalStartViewTransition) {
+      (document as DocumentWithViewTransition).startViewTransition = originalStartViewTransition;
+    } else {
+      delete (document as DocumentWithViewTransition).startViewTransition;
+    }
+    window.matchMedia = originalMatchMedia;
+    document.documentElement.classList.remove('dark', 'theme-switching');
     localStorage.clear();
   });
 
-  it('setDarkMode(true) enables dark + opens the transition window + persists + notifies', () => {
+  function flushRaf() {
+    const callbacks = rafCallbacks.splice(0);
+    callbacks.forEach((cb) => cb(performance.now()));
+  }
+
+  it('setDarkMode(true) enables dark + marks theme-switching + persists + notifies', () => {
     const listener = vi.fn();
     window.addEventListener('agentium:theme-change', listener);
 
     setDarkMode(true);
 
     expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(document.documentElement.classList.contains('theme-transition')).toBe(true);
+    expect(document.documentElement.classList.contains('theme-switching')).toBe(true);
     expect(localStorage.getItem('theme')).toBe('dark');
     expect(listener).toHaveBeenCalledTimes(1);
 
@@ -41,11 +73,11 @@ describe('theme utils', () => {
     expect(localStorage.getItem('theme')).toBe('light');
   });
 
-  it('closes the transition window after the transition duration', () => {
+  it('removes theme-switching on the next animation frame', () => {
     setDarkMode(true);
-    expect(document.documentElement.classList.contains('theme-transition')).toBe(true);
-    vi.advanceTimersByTime(TRANSITION_DURATION_MS + 10);
-    expect(document.documentElement.classList.contains('theme-transition')).toBe(false);
+    expect(document.documentElement.classList.contains('theme-switching')).toBe(true);
+    flushRaf();
+    expect(document.documentElement.classList.contains('theme-switching')).toBe(false);
   });
 
   it('toggleTheme flips the current mode', () => {
@@ -56,13 +88,50 @@ describe('theme utils', () => {
     expect(isDarkMode()).toBe(false);
   });
 
-  it('re-toggling clears the prior close timer (no premature window close)', () => {
+  it('cancels the prior frame cleanup on rapid re-toggle', () => {
     setDarkMode(true);
-    vi.advanceTimersByTime(TRANSITION_DURATION_MS + 10); // would close the window
+    vi.mocked(cancelAnimationFrame).mockClear();
     setDarkMode(false);
-    // new window opened for the second toggle
-    expect(document.documentElement.classList.contains('theme-transition')).toBe(true);
+    expect(cancelAnimationFrame).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.classList.contains('theme-switching')).toBe(true);
     expect(isDarkMode()).toBe(false);
-    fireThemeChange();
+  });
+
+  it('uses document.startViewTransition when supported and motion is allowed', () => {
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb();
+      return { finished: Promise.resolve() };
+    });
+    (document as DocumentWithViewTransition).startViewTransition = startViewTransition;
+
+    setDarkMode(true);
+
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('theme')).toBe('dark');
+  });
+
+  it('skips document.startViewTransition when prefers-reduced-motion is reduce', () => {
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb();
+      return { finished: Promise.resolve() };
+    });
+    (document as DocumentWithViewTransition).startViewTransition = startViewTransition;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    setDarkMode(true);
+
+    expect(startViewTransition).not.toHaveBeenCalled();
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.classList.contains('theme-switching')).toBe(true);
   });
 });

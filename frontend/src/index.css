@@ -27,11 +27,13 @@
   }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+/* Dark mode support — follow the active app theme class, not only OS preference */
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 :root {
@@ -138,25 +140,24 @@
   background: var(--color-text-muted);
 }
 
-/* Coordinated theme transition.
-   Tailwind `dark:` utilities and the `--c-*` variables flip instantly when the
-   `.dark` class changes, so without this only elements that happen to carry an
-   explicit `transition-*` utility animate — making the light/dark switch feel
-   janky and out of sync. We open a short "theme-transition" window on <html>
-   during a toggle (see src/utils/theme.ts) so every themed property animates
-   with identical timing, then close it so hovers/focus keep their own motion. */
+/* Atomic theme switch.
+   When toggling light/dark mode, disable per-element CSS transitions for the
+   swap frame so backgrounds, gradients, borders, and inherited text colors all
+   update together instead of cascading out of sync (e.g. white background
+   before dark text). Where supported and motion is allowed, setDarkMode wraps
+   the swap in the View Transitions API to cross-fade complete snapshots. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  html.theme-transition,
-  html.theme-transition *,
-  html.theme-transition *::before,
-  html.theme-transition *::after {
-    transition:
-      background-color 220ms ease,
-      border-color 220ms ease,
-      color 220ms ease,
-      fill 220ms ease,
-      stroke 220ms ease,
-      box-shadow 220ms ease !important;
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: ease;
   }
 }
 
