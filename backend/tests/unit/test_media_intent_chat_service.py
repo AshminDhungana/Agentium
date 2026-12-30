@@ -52,6 +52,19 @@ def _stub_process_message_deps(monkeypatch):
     import backend.services.api_key_manager as akm
 
     monkeypatch.setattr(akm.api_key_manager, "get_fallback_config_ids", lambda *a, **k: [])
+    monkeypatch.setattr(
+        cs,
+        "evaluate_media_readiness",
+        lambda db, user_id, intent: {
+            "ready": True,
+            "intent": intent,
+            "required": ["video", "audio"] if intent == "both" else [intent],
+            "available": {"video": True, "audio": True, "image": True},
+            "missing": [],
+            "optional_missing": [],
+            "deep_links": {},
+        },
+    )
     db = MagicMock()
     db.query.return_value.filter_by.return_value.first.return_value = None
     head = MagicMock()

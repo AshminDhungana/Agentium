@@ -26,6 +26,7 @@ from backend.models.database import get_db, SessionLocal
 from backend.models.entities import Agent, HeadOfCouncil, Task
 from backend.models.entities.user import User
 from backend.services.chat_service import ChatService
+from backend.services.media_readiness import format_missing_models_guidance
 from backend.services.model_provider import ModelService
 from backend.models.schemas.structured_input import StructuredInputCard
 from backend.services.structured_input_service import render_external_text
@@ -73,6 +74,7 @@ class ChatResponse(BaseModel):
     estimated_tokens: int = 0
     media_intent: str = "none"
     media_brief: Optional[str] = None
+    media_readiness: Optional[dict] = None
 
 
 def _enrich_with_persona(message: str, persona: Optional[str]) -> str:
@@ -528,6 +530,7 @@ async def send_message(
             "task_id": response.get("task_id"),
             "media_intent": response.get("media_intent", "none"),
             "media_brief": response.get("media_brief"),
+            "media_readiness": response.get("media_readiness"),
         }
     )
     db.add(agent_msg)
@@ -551,6 +554,7 @@ async def send_message(
         estimated_tokens=response.get("estimated_tokens", 0),
         media_intent=response.get("media_intent", "none"),
         media_brief=response.get("media_brief"),
+        media_readiness=response.get("media_readiness"),
     )
 
 
@@ -730,6 +734,13 @@ async def _stream_response(
             head, chat_msg.message, full_text, db, attachments=attachments
         )
 
+        readiness_guidance = ""
+        task_readiness = task_info.get("media_readiness")
+        if task_readiness and not task_readiness.get("ready", False):
+            readiness_guidance = format_missing_models_guidance(task_readiness)
+        if use_envelope and readiness_guidance:
+            full_text = f"{full_text}\n\n{readiness_guidance}".strip()
+
         summary_text = ""
         detail_text = ""
 
@@ -770,13 +781,16 @@ async def _stream_response(
                         f"[chat.py] Response truncated for 2-3 line policy: "
                         f"{original_length} chars → {len(full_text)} chars"
                     )
+            if readiness_guidance:
+                full_text = f"{full_text}\n\n{readiness_guidance}".strip()
+                yield f"data: {json.dumps({'type': 'content', 'content': f'\n\n{readiness_guidance}'})}\n\n"
 
         message_id = str(uuid.uuid4())
 
         if use_envelope:
-            yield f"data: {json.dumps({'type': 'complete', 'stream_id': stream_id, 'seq': seq, 'content': full_text, 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id, 'media_intent': task_info.get('media_intent', 'none'), 'media_brief': task_info.get('media_brief')}})}\n\n"
+            yield f"data: {json.dumps({'type': 'complete', 'stream_id': stream_id, 'seq': seq, 'content': full_text, 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id, 'media_intent': task_info.get('media_intent', 'none'), 'media_brief': task_info.get('media_brief'), 'media_readiness': task_info.get('media_readiness')}})}\n\n"
         else:
-            yield f"data: {json.dumps({'type': 'complete', 'content': '', 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id, 'media_intent': task_info.get('media_intent', 'none'), 'media_brief': task_info.get('media_brief')}})}\n\n"
+            yield f"data: {json.dumps({'type': 'complete', 'content': '', 'message_id': message_id, 'metadata': {'agent_id': agent_id, 'model': model_name, 'task_created': task_info['created'], 'task_id': task_info.get('task_id'), 'card': None, 'conversation_id': conversation_id, 'media_intent': task_info.get('media_intent', 'none'), 'media_brief': task_info.get('media_brief'), 'media_readiness': task_info.get('media_readiness')}})}\n\n"
 
         await ChatService.log_interaction(agent_id, chat_msg.message, full_text, config_id, db)
 
@@ -824,6 +838,7 @@ async def _stream_response(
                         "task_id": task_info.get("task_id"),
                         "media_intent": task_info.get("media_intent", "none"),
                         "media_brief": task_info.get("media_brief"),
+                        "media_readiness": task_info.get("media_readiness"),
                     },
                 ))
                 

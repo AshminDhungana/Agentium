@@ -18,6 +18,11 @@ from backend.services.context_manager import context_manager
 from backend.services.reincarnation_service import reincarnation_service
 from backend.services.clarification_service import clarification_service
 from backend.services.model_provider import ModelService
+from backend.services.media_readiness import (
+    evaluate_media_readiness,
+    format_missing_models_guidance,
+    normalize_media_intent,
+)
 from backend.services.media_interceptor import MediaInterceptor
 from backend.services.decision_engine import (
     Decision,
@@ -308,6 +313,7 @@ class ChatService:
                     "reincarnated": False,
                     "media_intent": "none",
                     "media_brief": None,
+                    "media_readiness": None,
                 }
             except Exception as gov_exc:
                 logger.error(f"Governance command execution failed: {gov_exc}")
@@ -335,7 +341,8 @@ class ChatService:
                 "error": "no_provider",
                 "reincarnated": False,
                 "task_created": False,
-                "task_id": None
+                "task_id": None,
+                "media_readiness": None,
             }
 
         # Scan user message for prompt injection — detect + log but do NOT strip
@@ -519,7 +526,8 @@ Address the Sovereign respectfully. If they issue a command that requires execut
                 "error_details": str(e),
                 "reincarnated": False,
                 "task_created": False,
-                "task_id": None
+                "task_id": None,
+                "media_readiness": None,
             }
 
         # Validate result has content
@@ -537,7 +545,8 @@ Address the Sovereign respectfully. If they issue a command that requires execut
                 "error": "empty_response",
                 "reincarnated": False,
                 "task_created": False,
-                "task_id": None
+                "task_id": None,
+                "media_readiness": None,
             }
 
         # ── Attach context-compaction metadata (Task 2.1) ─────────────────────
@@ -580,6 +589,28 @@ Address the Sovereign respectfully. If they issue a command that requires execut
             media_intent = "none"
         media_brief = getattr(decision, "media_brief", None) if media_intent != "none" else None
 
+        # ── Model & capability pre-check gate (24.2.2) ─────────────────────────
+        media_readiness = None
+        media_blocked = False
+        if media_intent != "none":
+            try:
+                media_readiness = evaluate_media_readiness(
+                    db,
+                    str(sovereign_user.id) if sovereign_user else None,
+                    media_intent,
+                )
+            except Exception as exc:
+                logger.warning(
+                    f"[ChatService] media readiness check failed (fail-open): {exc}"
+                )
+                media_readiness = None
+        if media_readiness and not media_readiness.get("ready", False):
+            media_blocked = True
+            guidance = format_missing_models_guidance(media_readiness)
+            if guidance:
+                result["content"] = f"{result.get('content') or ''}\n\n{guidance}".strip()
+        # ────────────────────────────────────────────────────────────────────────
+
         # ── Background summarization (Layer 2) ─────────────────────────────────
         # Condense overflow turns into a rolling summary for future turns. Runs
         # fire-and-forget so it never blocks the user-facing response.
@@ -616,6 +647,7 @@ Address the Sovereign respectfully. If they issue a command that requires execut
                         session_id=session_id,
                         media_intent=media_intent,
                         media_brief=media_brief,
+                        media_readiness=media_readiness,
                         # NOTE: db session automatically closed after request in production.
                         # Tests override get_fresh_db to share a session — only there
                         # is the passed session still usable when the task runs.
@@ -650,19 +682,29 @@ Address the Sovereign respectfully. If they issue a command that requires execut
             DecisionAction.SPAWN_AGENT,
         )
         if decision.action in _delegate_actions:
-            try:
-                asyncio.create_task(
-                    ChatService._create_task_background(
-                        head.agentium_id,
-                        decision,
-                        message,
-                        str(sovereign_user.id) if sovereign_user else None,
-                        session_id=session_id,
+            if media_blocked:
+                task_info = {
+                    "created": False,
+                    "task_id": None,
+                    "blocked": "missing_media_models",
+                }
+            else:
+                try:
+                    task_kwargs = {"session_id": session_id}
+                    if media_readiness is not None:
+                        task_kwargs["media_readiness"] = media_readiness
+                    asyncio.create_task(
+                        ChatService._create_task_background(
+                            head.agentium_id,
+                            decision,
+                            message,
+                            str(sovereign_user.id) if sovereign_user else None,
+                            **task_kwargs,
+                        )
                     )
-                )
-            except Exception as exc:
-                logger.warning(f"[ChatService] failed to schedule background task: {exc}")
-            task_info = {"created": True, "task_id": None, "pending": True}
+                except Exception as exc:
+                    logger.warning(f"[ChatService] failed to schedule background task: {exc}")
+                task_info = {"created": True, "task_id": None, "pending": True}
         else:
             task_info = {"created": False}
 
@@ -726,6 +768,7 @@ Progress: {task_progress or 'N/A'}%"""
                         "task_id": task_info.get("task_id"),
                         "media_intent": media_intent,
                         "media_brief": media_brief,
+                        "media_readiness": media_readiness,
                     }
 
         return {
@@ -739,6 +782,7 @@ Progress: {task_progress or 'N/A'}%"""
             "consultation": consultation_result if consultation_result else None,
             "media_intent": media_intent,
             "media_brief": media_brief,
+            "media_readiness": media_readiness,
         }
 
     @staticmethod
@@ -850,16 +894,37 @@ Progress: {task_progress or 'N/A'}%"""
         decision,
         prompt: str,
         db: Session,
+        user_id: Optional[str] = None,
+        media_readiness: Optional[dict] = None,
     ) -> Dict[str, Any]:
         """
         Create + route a Task from an already-computed Decision. No LLM call.
         Extracted from analyze_for_task so the hot path can reuse a decision that
         was obtained for free from the main generation.
         """
+        media_intent = normalize_media_intent(getattr(decision, "media_intent", None))
+        if db is not None and media_intent != "none":
+            if media_readiness is None:
+                if user_id is None:
+                    try:
+                        config = head.get_model_config(db)
+                        user_id = str(config.user_id) if config and config.user_id else None
+                    except Exception:
+                        user_id = None
+                try:
+                    media_readiness = evaluate_media_readiness(db, user_id, media_intent)
+                except Exception as exc:
+                    logger.warning(
+                        f"[ChatService] media readiness guard failed (fail-open): {exc}"
+                    )
+                    media_readiness = None
+            if media_readiness and not media_readiness.get("ready", False):
+                return {"created": False, "media_readiness": media_readiness}
+
         # Offline / no-session callers (e.g. unit tests, decision-only checks)
         # still receive the decision outcome without persisting a Task.
         if db is None:
-            return {"created": True}
+            return {"created": True, "media_readiness": media_readiness}
 
         from backend.services.decision_engine import DecisionAction
 
@@ -869,7 +934,7 @@ Progress: {task_progress or 'N/A'}%"""
                 DecisionAction.DELEGATE,
                 DecisionAction.SPAWN_AGENT,
             ):
-                return {"created": False}
+                return {"created": False, "media_readiness": media_readiness}
 
         task = Task(
             title=prompt[:100] + "..." if len(prompt) > 100 else prompt,
@@ -910,7 +975,11 @@ Progress: {task_progress or 'N/A'}%"""
             task.start_deliberation([c.agentium_id for c in council])
             db.commit()
 
-        return {"created": True, "task_id": task.agentium_id}
+        return {
+            "created": True,
+            "task_id": task.agentium_id,
+            "media_readiness": media_readiness,
+        }
 
     @staticmethod
     async def _create_task_background(
@@ -919,6 +988,7 @@ Progress: {task_progress or 'N/A'}%"""
         prompt: str,
         user_id: Optional[str],
         session_id: Optional[str] = None,
+        media_readiness: Optional[dict] = None,
     ) -> None:
         """
         Fire-and-forget: create + route the Task in its own DB session and announce
@@ -938,7 +1008,14 @@ Progress: {task_progress or 'N/A'}%"""
                 head = db.query(HeadOfCouncil).filter_by(agentium_id=head_agentium_id).first()
                 if not head:
                     return
-                task_info = await ChatService.create_task_from_decision(head, decision, prompt, db)
+                task_info = await ChatService.create_task_from_decision(
+                    head,
+                    decision,
+                    prompt,
+                    db,
+                    user_id=user_id,
+                    media_readiness=media_readiness,
+                )
             finally:
                 db.close()
 
@@ -956,6 +1033,21 @@ Progress: {task_progress or 'N/A'}%"""
                     })
                 except Exception as exc:
                     logger.warning(f"[ChatService] task_created broadcast failed: {exc}")
+            else:
+                blocked_readiness = task_info.get("media_readiness")
+                if blocked_readiness and not blocked_readiness.get("ready", False):
+                    if ws_manager is None:
+                        from backend.api.routes.websocket import manager as ws_manager
+                    try:
+                        await ws_manager.broadcast({
+                            "type": "task_failed",
+                            "reason": "missing_media_models",
+                            "media_readiness": blocked_readiness,
+                            "timestamp": datetime.utcnow().isoformat(),
+                            "session_id": session_id,
+                        })
+                    except Exception as exc:
+                        logger.warning(f"[ChatService] task_failed broadcast failed: {exc}")
         except Exception as exc:
             logger.error(f"[ChatService] background task creation failed: {exc}")
             if ws_manager is None:
@@ -981,6 +1073,7 @@ Progress: {task_progress or 'N/A'}%"""
         session_id: Optional[str] = None,
         media_intent: str = "none",
         media_brief: Optional[str] = None,
+        media_readiness: Optional[dict] = None,
         db: Session = None,  # Passed from process_message; only usable in tests
     ) -> None:
         """
@@ -1039,6 +1132,7 @@ Progress: {task_progress or 'N/A'}%"""
             session_id=session_id,
             media_intent=media_intent,
             media_brief=media_brief,
+            media_readiness=media_readiness,
             db=db if use_passed_db else None,
         )
 
@@ -1053,6 +1147,7 @@ Progress: {task_progress or 'N/A'}%"""
         session_id: Optional[str] = None,
         media_intent: str = "none",
         media_brief: Optional[str] = None,
+        media_readiness: Optional[dict] = None,
         db: Session = None,  # Passed from _media_and_persist_background if using shared session
     ) -> None:
         """Persist the Head-of-Council turn + media rewrite off the critical path."""
@@ -1074,6 +1169,7 @@ Progress: {task_progress or 'N/A'}%"""
                     "media_urls": media_urls or [],
                     "media_intent": media_intent,
                     "media_brief": media_brief,
+                    "media_readiness": media_readiness,
                 },
             ))
             db.commit()
@@ -1112,12 +1208,11 @@ Progress: {task_progress or 'N/A'}%"""
 
         decision = await DecisionEngine().decide(head, decision_message, db)
         task_info = await ChatService.create_task_from_decision(head, decision, prompt, db)
-        task_info["media_intent"] = (
-            decision.media_intent.value
-            if isinstance(decision.media_intent, MediaIntent)
-            else "none"
+        task_info["media_intent"] = normalize_media_intent(
+            getattr(decision, "media_intent", None)
         )
-        task_info["media_brief"] = decision.media_brief
+        task_info["media_brief"] = getattr(decision, "media_brief", None)
+        task_info.setdefault("media_readiness", None)
         return task_info
 
     @staticmethod
