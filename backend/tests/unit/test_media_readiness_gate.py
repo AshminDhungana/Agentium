@@ -1,0 +1,175 @@
+import asyncio
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from backend.services import chat_service as cs
+
+BLOCKED_VIDEO = {
+    "ready": False,
+    "intent": "video",
+    "required": ["video"],
+    "available": {"video": False, "audio": True, "image": False},
+    "missing": ["video"],
+    "optional_missing": ["image"],
+    "deep_links": {"video": "/models?modality=video"},
+}
+
+READY_VIDEO = {
+    "ready": True,
+    "intent": "video",
+    "required": ["video"],
+    "available": {"video": True, "audio": True, "image": True},
+    "missing": [],
+    "optional_missing": [],
+    "deep_links": {},
+}
+
+
+def _decide_result(media_intent="video", media_brief="30s product ad"):
+    args = {
+        "action": "create_task",
+        "rationale": "media request",
+        "task_brief": "Make a video",
+        "confidence": 0.9,
+        "media_intent": media_intent,
+        "media_brief": media_brief,
+    }
+    return {
+        "content": "On it.",
+        "model": "gpt-4o",
+        "messages": [
+            {
+                "role": "assistant",
+                "content": "On it.",
+                "tool_calls": [
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "decide",
+                            "arguments": json.dumps(args),
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def _stub_process_message_deps(monkeypatch):
+    monkeypatch.setattr(cs.reincarnation_service, "get_predecessor_context", lambda *a, **k: {})
+    monkeypatch.setattr(
+        cs.ChatService, "get_cached_system_context", AsyncMock(return_value="")
+    )
+    monkeypatch.setattr(cs.context_manager, "update_usage", lambda *a, **k: None)
+    monkeypatch.setattr(cs.ModelService, "get_provider", AsyncMock(return_value=MagicMock()))
+    import backend.services.api_key_manager as akm
+
+    monkeypatch.setattr(akm.api_key_manager, "get_fallback_config_ids", lambda *a, **k: [])
+    db = MagicMock()
+    db.query.return_value.filter_by.return_value.first.return_value = None
+    head = MagicMock()
+    head.agentium_id = "00001"
+    head.current_task_id = None
+    return db, head
+
+
+@pytest.mark.asyncio
+async def test_process_message_blocks_task_when_models_missing(monkeypatch):
+    async def fake_generate_with_tools(self, agent, user_message, *, db, **kwargs):
+        return _decide_result("video")
+
+    monkeypatch.setattr(cs.LLMClient, "__init__", lambda self, **k: None)
+    monkeypatch.setattr(cs.LLMClient, "generate_with_tools", fake_generate_with_tools)
+    monkeypatch.setattr(cs, "evaluate_media_readiness", lambda *a, **k: BLOCKED_VIDEO)
+    scheduled = {}
+
+    async def fake_create_task_bg(
+        head_agentium_id, decision, prompt, user_id,
+        session_id=None, media_readiness=None,
+    ):
+        scheduled["called"] = True
+
+    monkeypatch.setattr(cs.ChatService, "_create_task_background", fake_create_task_bg)
+    db, head = _stub_process_message_deps(monkeypatch)
+
+    result = await cs.ChatService.process_message(head, "make a video ad", db)
+    await asyncio.sleep(0)
+
+    assert scheduled.get("called") is not True
+    assert result["task_created"] is False
+    assert result["media_readiness"] == BLOCKED_VIDEO
+    assert "Media model setup required" in result["content"]
+    assert "/models?modality=video" in result["content"]
+
+
+@pytest.mark.asyncio
+async def test_process_message_schedules_task_when_ready(monkeypatch):
+    async def fake_generate_with_tools(self, agent, user_message, *, db, **kwargs):
+        return _decide_result("video")
+
+    monkeypatch.setattr(cs.LLMClient, "__init__", lambda self, **k: None)
+    monkeypatch.setattr(cs.LLMClient, "generate_with_tools", fake_generate_with_tools)
+    monkeypatch.setattr(cs, "evaluate_media_readiness", lambda *a, **k: READY_VIDEO)
+    captured = {}
+
+    async def fake_create_task_bg(
+        head_agentium_id, decision, prompt, user_id,
+        session_id=None, media_readiness=None,
+    ):
+        captured["called"] = True
+        captured["media_readiness"] = media_readiness
+
+    monkeypatch.setattr(cs.ChatService, "_create_task_background", fake_create_task_bg)
+    db, head = _stub_process_message_deps(monkeypatch)
+
+    result = await cs.ChatService.process_message(head, "make a video ad", db)
+    await asyncio.sleep(0)
+
+    assert captured.get("called") is True
+    assert captured["media_readiness"] == READY_VIDEO
+    assert result["task_created"] is True
+    assert result["media_readiness"] == READY_VIDEO
+
+
+@pytest.mark.asyncio
+async def test_process_message_skips_readiness_without_media_intent(monkeypatch):
+    async def fake_generate_with_tools(self, agent, user_message, *, db, **kwargs):
+        return _decide_result("none", None)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("readiness must not be evaluated for non-media intent")
+
+    monkeypatch.setattr(cs.LLMClient, "__init__", lambda self, **k: None)
+    monkeypatch.setattr(cs.LLMClient, "generate_with_tools", fake_generate_with_tools)
+    monkeypatch.setattr(cs, "evaluate_media_readiness", boom)
+    monkeypatch.setattr(cs.ChatService, "_create_task_background", AsyncMock())
+    db, head = _stub_process_message_deps(monkeypatch)
+
+    result = await cs.ChatService.process_message(head, "build a scraper", db)
+    await asyncio.sleep(0)
+
+    assert result["media_intent"] == "none"
+    assert result["media_readiness"] is None
+
+
+@pytest.mark.asyncio
+async def test_persist_head_turn_background_stores_media_readiness():
+    db = MagicMock()
+    added = []
+    db.add = lambda obj: added.append(obj)
+
+    await cs.ChatService._persist_head_turn_background(
+        "user-1",
+        "Done",
+        "00001",
+        "gpt-4o",
+        [],
+        media_intent="video",
+        media_brief="product ad",
+        media_readiness=BLOCKED_VIDEO,
+        db=db,
+    )
+
+    assert added[0].message_metadata["media_readiness"] == BLOCKED_VIDEO
