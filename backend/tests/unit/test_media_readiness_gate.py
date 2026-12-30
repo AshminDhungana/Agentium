@@ -1,10 +1,15 @@
 import asyncio
 import json
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from backend.models.database import Base
+from backend.models.entities.user_config import UserModelConfig
 from backend.services import chat_service as cs
+from backend.services.decision_engine import Decision, DecisionAction, MediaIntent
 
 BLOCKED_VIDEO = {
     "ready": False,
@@ -173,3 +178,128 @@ async def test_persist_head_turn_background_stores_media_readiness():
     )
 
     assert added[0].message_metadata["media_readiness"] == BLOCKED_VIDEO
+
+
+@pytest.fixture
+def gate_db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine, tables=[UserModelConfig.__table__])
+    Session = sessionmaker(bind=engine)
+    session = Session()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.mark.asyncio
+async def test_create_task_from_decision_blocks_when_models_missing(gate_db):
+    head = MagicMock()
+    head.get_model_config.return_value = None
+    decision = Decision(
+        action=DecisionAction.CREATE_TASK,
+        task_brief="make a video",
+        media_intent=MediaIntent.VIDEO,
+    )
+
+    result = await cs.ChatService.create_task_from_decision(
+        head, decision, "make a video", gate_db
+    )
+
+    assert result["created"] is False
+    assert result["media_readiness"]["ready"] is False
+    assert result["media_readiness"]["missing"] == ["video"]
+
+
+@pytest.mark.asyncio
+async def test_create_task_from_decision_uses_passed_readiness_without_requery(
+    monkeypatch, gate_db
+):
+    def boom(*args, **kwargs):
+        raise AssertionError("should reuse supplied readiness")
+
+    monkeypatch.setattr(cs, "evaluate_media_readiness", boom)
+    head = MagicMock()
+    decision = Decision(
+        action=DecisionAction.CREATE_TASK,
+        task_brief="make a video",
+        media_intent=MediaIntent.VIDEO,
+    )
+
+    result = await cs.ChatService.create_task_from_decision(
+        head,
+        decision,
+        "make a video",
+        gate_db,
+        media_readiness=BLOCKED_VIDEO,
+    )
+
+    assert result == {"created": False, "media_readiness": BLOCKED_VIDEO}
+
+
+@pytest.mark.asyncio
+async def test_analyze_for_task_surfaces_blocked_readiness(monkeypatch, gate_db):
+    decision = Decision(
+        action=DecisionAction.CREATE_TASK,
+        task_brief="make a video",
+        media_intent=MediaIntent.VIDEO,
+    )
+
+    async def fake_decide(self, agent, message, db, cache=None):
+        return decision
+
+    monkeypatch.setattr(cs.DecisionEngine, "decide", fake_decide)
+    head = MagicMock()
+    head.get_model_config.return_value = None
+    result = await cs.ChatService.analyze_for_task(
+        head, "make a video", "On it.", gate_db
+    )
+
+    assert result["created"] is False
+    assert result["media_readiness"]["ready"] is False
+    assert result["media_readiness"]["missing"] == ["video"]
+
+
+@pytest.mark.asyncio
+async def test_background_task_guard_broadcasts_structured_failure():
+    sent = {}
+
+    class FakeManager:
+        async def broadcast(self, msg):
+            sent.update(msg)
+
+    class FakeSession:
+        def query(self, *args, **kwargs):
+            return self
+
+        def filter_by(self, *args, **kwargs):
+            return self
+
+        def first(self):
+            return MagicMock()
+
+        def close(self):
+            return None
+
+    class D:
+        action = DecisionAction.CREATE_TASK
+        task_brief = "make a video"
+        media_intent = MediaIntent.VIDEO
+
+    async def fake_create(head, decision, prompt, db, **kwargs):
+        return {"created": False, "media_readiness": BLOCKED_VIDEO}
+
+    with patch.object(cs, "ws_manager", FakeManager()), \
+         patch.object(cs, "SessionLocal", lambda: FakeSession()):
+        with patch.object(
+            cs.ChatService,
+            "create_task_from_decision",
+            staticmethod(fake_create),
+        ):
+            await cs.ChatService._create_task_background(
+                "00001", D(), "make a video", "u1", media_readiness=BLOCKED_VIDEO
+            )
+
+    assert sent.get("type") == "task_failed"
+    assert sent.get("reason") == "missing_media_models"
+    assert sent.get("media_readiness") == BLOCKED_VIDEO

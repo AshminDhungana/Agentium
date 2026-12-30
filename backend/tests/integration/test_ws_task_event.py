@@ -36,7 +36,7 @@ async def test_create_task_background_broadcasts_event():
         task_brief = "Build a scraper"
         decision_id = "dec-1"
 
-    async def fake_create(head, decision, prompt, db):
+    async def fake_create(head, decision, prompt, db, **kwargs):
         return {"created": True, "task_id": "30001"}
 
     with patch.object(cs, "ws_manager", FakeManager()), \

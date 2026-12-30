@@ -21,6 +21,7 @@ from backend.services.model_provider import ModelService
 from backend.services.media_readiness import (
     evaluate_media_readiness,
     format_missing_models_guidance,
+    normalize_media_intent,
 )
 from backend.services.media_interceptor import MediaInterceptor
 from backend.services.decision_engine import (
@@ -893,16 +894,37 @@ Progress: {task_progress or 'N/A'}%"""
         decision,
         prompt: str,
         db: Session,
+        user_id: Optional[str] = None,
+        media_readiness: Optional[dict] = None,
     ) -> Dict[str, Any]:
         """
         Create + route a Task from an already-computed Decision. No LLM call.
         Extracted from analyze_for_task so the hot path can reuse a decision that
         was obtained for free from the main generation.
         """
+        media_intent = normalize_media_intent(getattr(decision, "media_intent", None))
+        if db is not None and media_intent != "none":
+            if media_readiness is None:
+                if user_id is None:
+                    try:
+                        config = head.get_model_config(db)
+                        user_id = str(config.user_id) if config and config.user_id else None
+                    except Exception:
+                        user_id = None
+                try:
+                    media_readiness = evaluate_media_readiness(db, user_id, media_intent)
+                except Exception as exc:
+                    logger.warning(
+                        f"[ChatService] media readiness guard failed (fail-open): {exc}"
+                    )
+                    media_readiness = None
+            if media_readiness and not media_readiness.get("ready", False):
+                return {"created": False, "media_readiness": media_readiness}
+
         # Offline / no-session callers (e.g. unit tests, decision-only checks)
         # still receive the decision outcome without persisting a Task.
         if db is None:
-            return {"created": True}
+            return {"created": True, "media_readiness": media_readiness}
 
         from backend.services.decision_engine import DecisionAction
 
@@ -912,7 +934,7 @@ Progress: {task_progress or 'N/A'}%"""
                 DecisionAction.DELEGATE,
                 DecisionAction.SPAWN_AGENT,
             ):
-                return {"created": False}
+                return {"created": False, "media_readiness": media_readiness}
 
         task = Task(
             title=prompt[:100] + "..." if len(prompt) > 100 else prompt,
@@ -953,7 +975,11 @@ Progress: {task_progress or 'N/A'}%"""
             task.start_deliberation([c.agentium_id for c in council])
             db.commit()
 
-        return {"created": True, "task_id": task.agentium_id}
+        return {
+            "created": True,
+            "task_id": task.agentium_id,
+            "media_readiness": media_readiness,
+        }
 
     @staticmethod
     async def _create_task_background(
@@ -962,6 +988,7 @@ Progress: {task_progress or 'N/A'}%"""
         prompt: str,
         user_id: Optional[str],
         session_id: Optional[str] = None,
+        media_readiness: Optional[dict] = None,
     ) -> None:
         """
         Fire-and-forget: create + route the Task in its own DB session and announce
@@ -981,7 +1008,14 @@ Progress: {task_progress or 'N/A'}%"""
                 head = db.query(HeadOfCouncil).filter_by(agentium_id=head_agentium_id).first()
                 if not head:
                     return
-                task_info = await ChatService.create_task_from_decision(head, decision, prompt, db)
+                task_info = await ChatService.create_task_from_decision(
+                    head,
+                    decision,
+                    prompt,
+                    db,
+                    user_id=user_id,
+                    media_readiness=media_readiness,
+                )
             finally:
                 db.close()
 
@@ -999,6 +1033,21 @@ Progress: {task_progress or 'N/A'}%"""
                     })
                 except Exception as exc:
                     logger.warning(f"[ChatService] task_created broadcast failed: {exc}")
+            else:
+                blocked_readiness = task_info.get("media_readiness")
+                if blocked_readiness and not blocked_readiness.get("ready", False):
+                    if ws_manager is None:
+                        from backend.api.routes.websocket import manager as ws_manager
+                    try:
+                        await ws_manager.broadcast({
+                            "type": "task_failed",
+                            "reason": "missing_media_models",
+                            "media_readiness": blocked_readiness,
+                            "timestamp": datetime.utcnow().isoformat(),
+                            "session_id": session_id,
+                        })
+                    except Exception as exc:
+                        logger.warning(f"[ChatService] task_failed broadcast failed: {exc}")
         except Exception as exc:
             logger.error(f"[ChatService] background task creation failed: {exc}")
             if ws_manager is None:
@@ -1159,12 +1208,11 @@ Progress: {task_progress or 'N/A'}%"""
 
         decision = await DecisionEngine().decide(head, decision_message, db)
         task_info = await ChatService.create_task_from_decision(head, decision, prompt, db)
-        task_info["media_intent"] = (
-            decision.media_intent.value
-            if isinstance(decision.media_intent, MediaIntent)
-            else "none"
+        task_info["media_intent"] = normalize_media_intent(
+            getattr(decision, "media_intent", None)
         )
-        task_info["media_brief"] = decision.media_brief
+        task_info["media_brief"] = getattr(decision, "media_brief", None)
+        task_info.setdefault("media_readiness", None)
         return task_info
 
     @staticmethod
