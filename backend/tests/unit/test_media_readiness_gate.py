@@ -212,6 +212,78 @@ async def test_create_task_from_decision_blocks_when_models_missing(gate_db):
 
 
 @pytest.mark.asyncio
+async def test_create_task_from_decision_blocks_without_persisting_task(gate_db):
+    head = MagicMock()
+    head.get_model_config.return_value = None
+    decision = Decision(
+        action=DecisionAction.CREATE_TASK,
+        task_brief="make a video",
+        media_intent=MediaIntent.VIDEO,
+    )
+
+    with patch.object(gate_db, "add") as add_mock:
+        result = await cs.ChatService.create_task_from_decision(
+            head, decision, "make a video", gate_db
+        )
+
+    add_mock.assert_not_called()
+    assert result["created"] is False
+
+
+@pytest.mark.asyncio
+async def test_create_task_from_decision_fails_open_when_readiness_check_raises(
+    monkeypatch, gate_db
+):
+    def boom(*args, **kwargs):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(cs, "evaluate_media_readiness", boom)
+    head = MagicMock()
+    decision = Decision(
+        action=DecisionAction.REPLY,
+        task_brief="make a video",
+        media_intent=MediaIntent.VIDEO,
+    )
+
+    result = await cs.ChatService.create_task_from_decision(
+        head, decision, "make a video", gate_db
+    )
+
+    assert result == {"created": False, "media_readiness": None}
+
+
+@pytest.mark.asyncio
+async def test_process_message_fails_open_when_readiness_check_raises(monkeypatch):
+    async def fake_generate_with_tools(self, agent, user_message, *, db, **kwargs):
+        return _decide_result("video")
+
+    monkeypatch.setattr(cs.LLMClient, "__init__", lambda self, **k: None)
+    monkeypatch.setattr(cs.LLMClient, "generate_with_tools", fake_generate_with_tools)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("readiness db down")
+
+    monkeypatch.setattr(cs, "evaluate_media_readiness", boom)
+    captured = {}
+
+    async def fake_create_task_bg(
+        head_agentium_id, decision, prompt, user_id, session_id=None
+    ):
+        captured["called"] = True
+
+    monkeypatch.setattr(cs.ChatService, "_create_task_background", fake_create_task_bg)
+    db, head = _stub_process_message_deps(monkeypatch)
+
+    result = await cs.ChatService.process_message(head, "make a video ad", db)
+    await asyncio.sleep(0)
+
+    assert result["media_readiness"] is None
+    assert result["task_created"] is True
+    assert captured.get("called") is True
+    assert "Media model setup required" not in result["content"]
+
+
+@pytest.mark.asyncio
 async def test_create_task_from_decision_uses_passed_readiness_without_requery(
     monkeypatch, gate_db
 ):
@@ -326,3 +398,108 @@ def test_chat_response_serializes_media_readiness():
         media_readiness=BLOCKED_VIDEO,
     )
     assert response.model_dump()["media_readiness"] == BLOCKED_VIDEO
+
+
+def test_ws_generation_metadata_includes_media_readiness():
+    from backend.api.routes.websocket import _build_generation_metadata
+
+    metadata = _build_generation_metadata(
+        {
+            "model": "gpt-4o",
+            "task_created": False,
+            "media_intent": "video",
+            "media_brief": "ad",
+            "media_readiness": BLOCKED_VIDEO,
+        }
+    )
+    assert metadata["media_readiness"] == BLOCKED_VIDEO
+    assert metadata["media_intent"] == "video"
+    assert _build_generation_metadata({})["media_readiness"] is None
+
+
+def _parse_sse_events(raw_events):
+    events = []
+    for raw in raw_events:
+        for line in raw.splitlines():
+            if line.startswith("data: "):
+                events.append(json.loads(line[len("data: "):]))
+    return events
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_envelope", [False, True])
+async def test_stream_response_appends_guidance_when_media_blocked(
+    monkeypatch, use_envelope
+):
+    from types import SimpleNamespace
+
+    import backend.core.config as core_config
+    from backend.api.routes import chat as chat_routes
+    from backend.services.channel_manager import ChannelManager
+
+    db = MagicMock()
+    head = MagicMock()
+    head.id = "head-1"
+    config = MagicMock()
+    config.id = "cfg-1"
+    config.default_model = "gpt-4o"
+    head.get_model_config.return_value = config
+    db.query.return_value.filter_by.return_value.first.return_value = head
+    db.query.return_value.filter.return_value.filter.return_value.first.return_value = None
+
+    class FakeProvider:
+        async def stream_generate(self, prompt, message):
+            yield "On it."
+
+    monkeypatch.setattr(chat_routes, "SessionLocal", lambda: db)
+    monkeypatch.setattr(chat_routes, "_build_turn_system_prompt", lambda *a, **k: "")
+    monkeypatch.setattr(
+        chat_routes.ChatService, "get_system_context", AsyncMock(return_value="")
+    )
+    monkeypatch.setattr(
+        chat_routes.ModelService, "get_provider", AsyncMock(return_value=FakeProvider())
+    )
+    monkeypatch.setattr(
+        chat_routes.ChatService,
+        "analyze_for_task",
+        AsyncMock(
+            return_value={
+                "created": False,
+                "task_id": None,
+                "media_intent": "video",
+                "media_brief": "ad",
+                "media_readiness": BLOCKED_VIDEO,
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        chat_routes.ChatService, "log_interaction", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        core_config,
+        "get_settings",
+        lambda: SimpleNamespace(RESPONSE_DELIVERY_ENVELOPE=use_envelope),
+    )
+    monkeypatch.setattr(
+        ChannelManager, "broadcast_to_channels", AsyncMock(return_value=None)
+    )
+
+    chat_msg = MagicMock()
+    chat_msg.message = "make a video ad"
+    chat_msg.voice_persona = None
+
+    raw_events = [
+        chunk
+        async for chunk in chat_routes._stream_response(
+            "00001", chat_msg, conversation_id="conv-1", user_id="u1"
+        )
+    ]
+    await asyncio.sleep(0)
+    events = _parse_sse_events(raw_events)
+    content_blob = "\n".join(str(ev.get("content", "")) for ev in events)
+
+    assert "Media model setup required" in content_blob
+    assert "/models?modality=video" in content_blob
+    complete_events = [ev for ev in events if ev.get("type") == "complete"]
+    assert complete_events
+    assert complete_events[-1]["metadata"]["media_readiness"] == BLOCKED_VIDEO

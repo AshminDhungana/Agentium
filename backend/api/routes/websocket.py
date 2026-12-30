@@ -54,6 +54,28 @@ def get_fresh_db():
         db.close()
 
 
+def _build_generation_metadata(response: Dict[str, Any]) -> Dict[str, Any]:
+    """Build the metadata dict attached to message_end / chat_message events."""
+    response_meta = response.get("metadata")
+    if not isinstance(response_meta, dict):
+        response_meta = {}
+    return {
+        "model": response.get("model"),
+        "tokens_used": response.get("tokens_used", 0),
+        "task_created": response.get("task_created", False),
+        "task_id": response.get("task_id"),
+        "agent_spawned": response.get("agent_spawned"),
+        "context_compressed": response.get("context_compressed", False),
+        "raw_turn_count": response.get("raw_turn_count", 0),
+        "estimated_tokens": response.get("estimated_tokens", 0),
+        "card": response_meta.get("card"),
+        "media_urls": response_meta.get("media_urls", []),
+        "media_intent": response.get("media_intent", "none"),
+        "media_brief": response.get("media_brief"),
+        "media_readiness": response.get("media_readiness"),
+    }
+
+
 # ── JWT helper ────────────────────────────────────────────────────────────────
 
 def _decode_token(token: str) -> Optional[Dict[str, Any]]:
@@ -1097,23 +1119,7 @@ async def websocket_chat_endpoint(
 
                                     finish = response.get("finish_reason", "stop") or "stop"
                                     timestamp = datetime.utcnow().isoformat()
-                                    metadata = {
-                                        "model":        response.get("model"),
-                                        "tokens_used":  response.get("tokens_used", 0),
-                                        "task_created": response.get("task_created", False),
-                                        "task_id":      response.get("task_id"),
-                                        "agent_spawned": response.get("agent_spawned"),
-                                        "context_compressed": response.get("context_compressed", False),
-                                        "raw_turn_count": response.get("raw_turn_count", 0),
-                                        "estimated_tokens": response.get("estimated_tokens", 0),
-                                        "card": (response.get("metadata") or {}).get("card")
-                                        if isinstance(response.get("metadata"), dict) else None,
-                                        "media_urls": (response.get("metadata") or {}).get("media_urls", [])
-                                        if isinstance(response.get("metadata"), dict) else [],
-                                        "media_intent": response.get("media_intent", "none"),
-                                        "media_brief": response.get("media_brief"),
-                                        "media_readiness": response.get("media_readiness"),
-                                    }
+                                    metadata = _build_generation_metadata(response)
                                     await websocket.send_json({
                                         "type":         "message_end",
                                         "stream_id":    sid,

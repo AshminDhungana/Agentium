@@ -26,6 +26,7 @@ from backend.models.database import get_db, SessionLocal
 from backend.models.entities import Agent, HeadOfCouncil, Task
 from backend.models.entities.user import User
 from backend.services.chat_service import ChatService
+from backend.services.media_readiness import format_missing_models_guidance
 from backend.services.model_provider import ModelService
 from backend.models.schemas.structured_input import StructuredInputCard
 from backend.services.structured_input_service import render_external_text
@@ -733,6 +734,13 @@ async def _stream_response(
             head, chat_msg.message, full_text, db, attachments=attachments
         )
 
+        readiness_guidance = ""
+        task_readiness = task_info.get("media_readiness")
+        if task_readiness and not task_readiness.get("ready", False):
+            readiness_guidance = format_missing_models_guidance(task_readiness)
+        if use_envelope and readiness_guidance:
+            full_text = f"{full_text}\n\n{readiness_guidance}".strip()
+
         summary_text = ""
         detail_text = ""
 
@@ -773,6 +781,9 @@ async def _stream_response(
                         f"[chat.py] Response truncated for 2-3 line policy: "
                         f"{original_length} chars → {len(full_text)} chars"
                     )
+            if readiness_guidance:
+                full_text = f"{full_text}\n\n{readiness_guidance}".strip()
+                yield f"data: {json.dumps({'type': 'content', 'content': f'\n\n{readiness_guidance}'})}\n\n"
 
         message_id = str(uuid.uuid4())
 
