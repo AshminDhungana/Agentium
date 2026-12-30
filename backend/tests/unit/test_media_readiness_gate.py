@@ -303,3 +303,26 @@ async def test_background_task_guard_broadcasts_structured_failure():
     assert sent.get("type") == "task_failed"
     assert sent.get("reason") == "missing_media_models"
     assert sent.get("media_readiness") == BLOCKED_VIDEO
+
+
+def test_chat_response_media_readiness_defaults_to_none():
+    from backend.api.routes.chat import ChatResponse
+
+    response = ChatResponse(
+        response="ok",
+        agent_id="00001",
+        conversation_id="conv-1",
+    )
+    assert response.media_readiness is None
+
+
+def test_chat_response_serializes_media_readiness():
+    from backend.api.routes.chat import ChatResponse
+
+    response = ChatResponse(
+        response="ok",
+        agent_id="00001",
+        conversation_id="conv-1",
+        media_readiness=BLOCKED_VIDEO,
+    )
+    assert response.model_dump()["media_readiness"] == BLOCKED_VIDEO

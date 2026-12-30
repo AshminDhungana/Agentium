@@ -1112,6 +1112,7 @@ async def websocket_chat_endpoint(
                                         if isinstance(response.get("metadata"), dict) else [],
                                         "media_intent": response.get("media_intent", "none"),
                                         "media_brief": response.get("media_brief"),
+                                        "media_readiness": response.get("media_readiness"),
                                     }
                                     await websocket.send_json({
                                         "type":         "message_end",
