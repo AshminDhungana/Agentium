@@ -810,11 +810,11 @@ def _normalize_tool_choice(tool_choice: Any) -> Any:
 # the UI may show the effort control for a model the backend refuses to gate.
 # When editing a hint here, update the frontend copy identically (and vice-versa).
 PROVIDER_THINKING = {
-    "OPENAI":        {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6)"},
-    "AZURE_OPENAI": {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6)"},
-    "ANTHROPIC":     {"kind": "anthropic", "model_hint": r"claude-(fable|mythos|opus|sonnet|haiku)[- ]?(3[-.]?7|4|5)"},
-    "GEMINI":        {"kind": "gemini",    "model_hint": r"gemini-(2\.5|3|3\.5|4|helium|neon|hydrogen|carbon)"},
-    "DEEPSEEK":      {"kind": "deepseek", "model_hint": r"deepseek|reasoner|v4"},
+    "OPENAI":        {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)"},
+    "AZURE_OPENAI": {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)"},
+    "ANTHROPIC":     {"kind": "anthropic", "model_hint": r"claude-(3[-.]?(5|7)|fable|mythos|opus|sonnet|haiku)"},
+    "GEMINI":        {"kind": "gemini",    "model_hint": r"gemini-(2\.5|3|3\.5|4|helium)"},
+    "DEEPSEEK":      {"kind": "deepseek", "model_hint": r"deepseek|reasoner"},
     "GROQ":          {"kind": "openai",   "model_hint": r"gpt-oss|qwen|r1|qwq|reason"},
     "MISTRAL":       {"kind": "openai",   "model_hint": r"magistral|thinking"},
     "TOGETHER":      {"kind": "openai",   "model_hint": r"r1|qwq|reasoner|thinking|gpt-oss"},

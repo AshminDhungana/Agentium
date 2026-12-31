@@ -139,7 +139,7 @@ class UserModelConfig(BaseEntity):
 
     # Reasoning effort for extended-thinking providers
     effort = Column(String(16), default="none", nullable=False,
-                  comment="Reasoning effort: none|low|medium|high|xhigh")
+                  comment="Reasoning effort: none|minimal|low|medium|high|xhigh|max")
 
     # Status tracking
     status = Column(Enum(ConnectionStatus), default=ConnectionStatus.TESTING)

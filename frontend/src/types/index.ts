@@ -245,8 +245,8 @@ export interface ModelConfig {
     id: string;
     provider: ProviderType;
     provider_name?: string;
-    /** Reasoning effort: none | low | medium | high | xhigh */
-    effort?: 'none' | 'low' | 'medium' | 'high' | 'xhigh';
+    /** Reasoning effort: none | minimal | low | medium | high | xhigh | max */
+    effort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     config_name: string;
     default_model: string;
     available_models: string[];
@@ -263,7 +263,7 @@ export interface ModelConfig {
         temperature: number;
         top_p?: number;
         timeout: number;
-        effort?: 'none' | 'low' | 'medium' | 'high' | 'xhigh';
+        effort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     };
     total_usage: {
         requests: number;

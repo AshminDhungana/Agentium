@@ -40,12 +40,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/models", tags=["Model Configuration"])
 
 
-_VALID_EFFORTS = {"none", "low", "medium", "high", "xhigh"}
+_VALID_EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 
 
 def _validate_effort(v: str) -> str:
     if v not in _VALID_EFFORTS:
-        raise ValueError("effort must be one of: none, low, medium, high, xhigh")
+        raise ValueError(
+            "effort must be one of: none, minimal, low, medium, high, xhigh, max"
+        )
     return v
 
 

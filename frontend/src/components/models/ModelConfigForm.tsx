@@ -47,7 +47,7 @@ import {
     type MediaParamValues,
 } from '@/utils/mediaConfig';
 
-type Effort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
+type Effort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 // Mirrors backend PROVIDER_THINKING in backend/services/model_provider.py.
 // Controls whether the effort control is shown. The two maps MUST stay in sync
@@ -55,17 +55,17 @@ type Effort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 // effort control for a model the backend refuses to gate, or vice-versa.
 // When editing a hint here, update the backend copy identically (and vice-versa).
 const THINKING_PROVIDERS: Record<string, RegExp | null> = {
-    OPENAI: /(^|[-/])(o1|o3|o4|gpt-5)/i,
-    AZURE_OPENAI: /(^|[-/])(o1|o3|o4|gpt-5)/i,
-    ANTHROPIC: /claude-(fable|opus|sonnet|haiku)[- ]?(4|4[-.]5|4-8|5)/i,
-    GEMINI: /gemini-(2\.5|3|3\.5)/i,
-    DEEPSEEK: /reasoner|v4/i,
+    OPENAI: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)/i,
+    AZURE_OPENAI: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)/i,
+    ANTHROPIC: /claude-(3[-.]?(5|7)|fable|mythos|opus|sonnet|haiku)/i,
+    GEMINI: /gemini-(2\.5|3|3\.5|4|helium)/i,
+    DEEPSEEK: /deepseek|reasoner/i,
     GROQ: /gpt-oss|qwen|r1|qwq|reason/i,
     MISTRAL: /magistral|thinking/i,
     TOGETHER: /r1|qwq|reasoner|thinking|gpt-oss/i,
-    MOONSHOT: /k2|kimi/i,
+    MOONSHOT: /k2|k3|kimi/i,
     LOCAL: /qwq|r1|deepseek|thinking|z1|qwen3/i,
-    CUSTOM: /(^|[-/])(o1|o3|o4|gpt-5)|qwq|r1|reasoner|thinking|gpt-oss/i,
+    CUSTOM: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6)|qwq|r1|reasoner|thinking|gpt-oss/i,
     // COHERE: omitted -> hidden
 };
 
@@ -1443,10 +1443,12 @@ export const ModelConfigForm: React.FC<ModelConfigFormProps> = ({
                                         className={inputCls}
                                     >
                                         <option value="none">None (disabled)</option>
+                                        <option value="minimal">Minimal</option>
                                         <option value="low">Low</option>
                                         <option value="medium">Medium</option>
                                         <option value="high">High</option>
                                         <option value="xhigh">X-High</option>
+                                        <option value="max">Max</option>
                                     </select>
                                 </div>
                             )}

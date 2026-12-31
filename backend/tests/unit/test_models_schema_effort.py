@@ -31,6 +31,12 @@ def test_valid_effort_passes():
     assert cfg.effort == "high"
 
 
+@pytest.mark.parametrize("effort", ["none", "minimal", "low", "medium", "high", "xhigh", "max"])
+def test_all_supported_efforts_pass(effort):
+    cfg = ModelConfigCreate(**_minimal_kwargs(effort=effort))
+    assert cfg.effort == effort
+
+
 def test_default_effort_is_none():
     cfg = ModelConfigCreate(**_minimal_kwargs())
     assert cfg.effort == "none"
