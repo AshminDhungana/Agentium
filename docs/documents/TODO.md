@@ -1242,6 +1242,18 @@ graph TD
 - [ ] **24.2 — Chat Intent Detection, Pre-Flight Cost & Model Verification Gate** *(Sprint `24.2` · P0 · Effort: M · Depends: `9.1`, `24.1.3` | Blocks: `24.3`, `24.8.7`)*
   - [x] **24.2.1** `[P0 · M · @backend]` — Media intent detection in `ChatService`: Classify incoming chat prompts and uploaded attachments for video/audio creation intent (`backend/services/chat_service.py`) without interfering with `GovernanceCommandService` fast-path — *`decide`-tool `media_intent`/`media_brief` + ChatService/API metadata exposure; 36 focused unit tests pass; commits `fca48486`..`9781e62a`* *(Depends: `9.1` | Blocks: `24.3`)*
   - [x] **24.2.2** `[P0 · S · @backend]` — Model & capability pre-check gate: Call `user_has_video_audio_models(db, user_id)` (handling UUID + `"sovereign"` + `NULL` configs) before spawning tasks; fail-fast with structured missing-modality metadata (video / audio / optional keyframe image) *(Implemented — `media_readiness` helper, chat/task pre-check gate + defense-in-depth guard, REST/WS metadata propagation; see `docs/superpowers/specs/2026-12-30-24.2.2-model-capability-precheck-design.md`)* *(Depends: `24.1.3` | Blocks: `24.3`)*
+
+- [ ] **Update outdated AI models for every provider**
+  - [ ] List all providers and every place a model is named: code, config, env examples, defaults, UI dropdowns, pricing tables, tests and docs.
+  - [ ] For each provider, check the official docs for the latest stable models, their exact API IDs and any deprecation dates. Don't rely on memory, and avoid preview or experimental models.
+  - [ ] Replace outdated models with the current equivalent in the same tier (flagship, balanced or fast/cheap). For example, replace Claude 3 Opus with Claude Opus 5.6 (`claude-opus-5-6`) or a newer stable Opus.
+  - [ ] Update related settings: context window, max output tokens, pricing, supported parameters and capability flags.
+  - [ ] Keep old names where they're needed, such as changelogs, migration logic or saved user settings. Map retired IDs to their replacements so existing setups don't break.
+  - [ ] Test each provider with a real request, then run the test suite.
+  - [ ] Search the project again for old model names and summarize what changed.
+
+I changed your "Claude Opus 3.5" example to Claude 3 Opus, because Opus 3.5 was never released.
+
   - [ ] **24.2.3** `[P0 · S · @frontend]` — Missing-model guidance card: Create reusable `ModelGuidanceCard` (`frontend/src/components/chat/ModelGuidanceCard.tsx`) displaying missing modalities and deep-linking directly to `/models?modality=video` or `/models?modality=audio` *(Depends: `24.1.5`, `24.2.2`)*
   - [ ] **24.2.4** `[P1 · M · @backend]` — Asset attachment ingestion & payload limit alignment: Align `PayloadSizeLimitMiddleware` (`security_middleware.py:43–48`) with `files.py`'s `MAX_FILE_SIZE` (50MB) and add `/api/v1/videos/` payload limit; validate uploaded reference images (character sheets, start/end keyframes), audio/video clips, and scripts with magic-byte checks and `ffprobe` metadata extraction *(Depends: `4.3`, `9.1`, `24.2.1` | Blocks: `24.3`, `24.5`)*
   - [ ] **24.2.5** `[P0 · S · @backend]` — Pre-flight cost & budget gate: Estimate total USD cost (clip count × model rate + TTS chars + BGM) against `DAILY_TOKEN_BUDGET_USD` and `UserModelConfig.monthly_budget_usd`; emit `StructuredInputCard` confirmation via `ChatService.send_structured_card` before multi-scene spend above threshold *(Depends: `5.4`, `21.3.1`, `24.1.4` | Blocks: `24.3`)*
