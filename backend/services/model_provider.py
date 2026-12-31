@@ -42,6 +42,11 @@ except ImportError:
     LoopDetector = None  # type: ignore
 
 from backend.services.provider_rate_limiter import provider_rate_limiter
+from backend.services.reasoning_policy import (
+    ThinkingPlan,
+    build_thinking_plan,
+    get_thinking_capability,
+)
 from backend.core.tool_runner import (
     run_tool_async,
     ToolCallToken,
@@ -636,6 +641,33 @@ class BaseModelProvider(ABC):
         """Return provider-specific extended-thinking kwargs (or {})."""
         return _resolve_thinking_kwargs(self.config)
 
+    def _resolve_thinking_plan(self, effort: Optional[str] = None) -> ThinkingPlan:
+        """Resolve the provider plan for this config, optionally overridden."""
+        return _resolve_thinking_plan_from_config(self.config, effort)
+
+    def _thinking_plan(self, kwargs: Dict[str, Any]) -> ThinkingPlan:
+        """Resolve a per-call plan and consume its ``thinking_effort`` kwarg."""
+        requested = kwargs.pop("thinking_effort", None)
+        return self._resolve_thinking_plan(requested)
+
+    def _apply_thinking_plan(
+        self,
+        create_kwargs: Dict[str, Any],
+        plan: ThinkingPlan,
+    ) -> None:
+        """Apply provider payload, sampling constraints, and output headroom."""
+        if plan.kwargs:
+            create_kwargs.update(plan.kwargs)
+        if plan.sampling == "strip":
+            create_kwargs.pop("temperature", None)
+            create_kwargs.pop("top_p", None)
+        elif plan.sampling == "temperature_one":
+            create_kwargs["temperature"] = 1
+        if plan.min_output_tokens:
+            current = create_kwargs.get("max_tokens") or 0
+            if current < plan.min_output_tokens:
+                create_kwargs["max_tokens"] = plan.min_output_tokens
+
     @abstractmethod
     async def generate(self, system_prompt: str, user_message: str, **kwargs) -> Dict[str, Any]:
         """Generate."""
@@ -659,6 +691,7 @@ class BaseModelProvider(ABC):
         error: Optional[str] = None,
         agentium_id: str = "system",
         request_type: str = "chat",
+        thinking_plan: Optional[ThinkingPlan] = None,
     ) -> None:
         """
         Persist a ModelUsageLog row and update the config's rolling counters.
@@ -673,14 +706,16 @@ class BaseModelProvider(ABC):
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
         )
-        tk = self._thinking_kwargs()
-        if tk:
+        plan = thinking_plan or self._resolve_thinking_plan()
+        tk = plan.kwargs
+        log_mode = plan.mode if plan.active else ("disabled" if tk else "none")
+        if plan.active or tk:
             logger.info(
                 "[thinking] active mode=%s provider=%s model=%s effort=%s budget=%s latency_ms=%d output_tokens=%d",
-                _thinking_mode_from_kwargs(tk),
+                log_mode,
                 getattr(self.config, "provider", "?"),
                 model_used,
-                getattr(self.config, "effort", "none") or "none",
+                plan.effort or "none",
                 (tk.get("thinking", {}).get("budget_tokens")
                  if isinstance(tk.get("thinking"), dict) else None),
                 latency_ms, completion_tokens,
@@ -701,8 +736,9 @@ class BaseModelProvider(ABC):
                     cost_usd=cost,
                     request_metadata={
                         "agentium_id": agentium_id,
-                        "thinking_mode": _thinking_mode_from_kwargs(tk),
-                        "effort": getattr(self.config, "effort", "none") or "none",
+                        "thinking_mode": log_mode,
+                        "thinking_active": plan.active,
+                        "effort": plan.effort or "none",
                         "budget_tokens": (
                             tk.get("thinking", {}).get("budget_tokens")
                             if isinstance(tk.get("thinking"), dict) else None
@@ -773,35 +809,27 @@ def _normalize_tool_choice(tool_choice: Any) -> Any:
 # the UI may show the effort control for a model the backend refuses to gate.
 # When editing a hint here, update the frontend copy identically (and vice-versa).
 PROVIDER_THINKING = {
-    "OPENAI":        {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5)"},
-    "AZURE_OPENAI": {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5)"},
-    "ANTHROPIC":     {"kind": "anthropic", "model_hint": r"claude-(fable|opus|sonnet|haiku)[- ]?(4|4[-.]5|4-8|5)"},
-    "GEMINI":        {"kind": "gemini",    "model_hint": r"gemini-(2\.5|3|3\.5)"},
-    "DEEPSEEK":      {"kind": "deepseek", "model_hint": r"reasoner|v4"},
+    "OPENAI":        {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6)"},
+    "AZURE_OPENAI": {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6)"},
+    "ANTHROPIC":     {"kind": "anthropic", "model_hint": r"claude-(fable|mythos|opus|sonnet|haiku)[- ]?(3[-.]?7|4|5)"},
+    "GEMINI":        {"kind": "gemini",    "model_hint": r"gemini-(2\.5|3|3\.5|4|helium|neon|hydrogen|carbon)"},
+    "DEEPSEEK":      {"kind": "deepseek", "model_hint": r"deepseek|reasoner|v4"},
     "GROQ":          {"kind": "openai",   "model_hint": r"gpt-oss|qwen|r1|qwq|reason"},
     "MISTRAL":       {"kind": "openai",   "model_hint": r"magistral|thinking"},
     "TOGETHER":      {"kind": "openai",   "model_hint": r"r1|qwq|reasoner|thinking|gpt-oss"},
-    "MOONSHOT":      {"kind": "deepseek", "model_hint": r"k2|kimi"},
+    "MOONSHOT":      {"kind": "deepseek", "model_hint": r"k2|k3|kimi"},
     "LOCAL":         {"kind": "openai",   "model_hint": r"qwq|r1|deepseek|thinking|z1|qwen3"},
     "CUSTOM":        {"kind": "openai",
-                     "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5)|qwq|r1|reasoner|thinking|gpt-oss"},
+                     "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6)|qwq|r1|reasoner|thinking|gpt-oss"},
     # COHERE intentionally omitted -> no thinking
 }
 
-_OPENAI_EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh"}
-_ANTHROPIC_BUDGET = {"low": 2000, "medium": 8000, "high": 16000, "xhigh": 32000}  # legacy (opus-4-5 / haiku-4-5) only
-_ANTHROPIC_EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh"}  # adaptive (fable/sonnet5/opus4.6+) models
-_GEMINI_BUDGET = {"low": 1024, "medium": 4096, "high": 8192, "xhigh": 24576}
-
-# New-gen Anthropic models reject manual `budget_tokens` (HTTP 400) and instead
-# use adaptive thinking + an `effort` parameter. Sent via extra_body for SDK 0.84.0.
-_ANTHROPIC_ADAPTIVE = re.compile(
-    r"claude-(fable|mythos|opus[- ]?4[-.]?(6|7|8)|sonnet[- ]?4[-.]?6|sonnet[- ]?5)"
-)
 
 def _is_anthropic_adaptive(model: str) -> bool:
     """True for Anthropic models that require adaptive thinking (no budget_tokens)."""
-    return bool(_ANTHROPIC_ADAPTIVE.search(model or ""))
+    cap = get_thinking_capability("ANTHROPIC", model)
+    return cap is not None and cap.family == "anthropic_adaptive"
+
 
 def _thinking_mode_from_kwargs(tk: Dict[str, Any]) -> str:
     """Classify the resolved thinking shape for logs/metadata."""
@@ -811,15 +839,23 @@ def _thinking_mode_from_kwargs(tk: Dict[str, Any]) -> str:
     if isinstance(eb, dict):
         if isinstance(eb.get("output_config"), dict) and "effort" in eb["output_config"]:
             return "adaptive"
-        if "thinking" in eb:
+        thinking = eb.get("thinking")
+        if isinstance(thinking, dict):
+            if thinking.get("type") == "disabled":
+                return "disabled"
             return "deepseek"
+        if eb.get("reasoning_effort") == "none":
+            return "disabled"
         if "reasoning_effort" in eb:
             return "openai"
         if "thinkingConfig" in eb:
             return "gemini"
     if isinstance(tk.get("thinking"), dict):
+        if tk["thinking"].get("type") == "disabled":
+            return "disabled"
         return "budget"
     return "none"
+
 
 def _enforce_anthropic_budget_max_tokens(create_kwargs: Dict[str, Any]) -> None:
     """Legacy manual thinking requires max_tokens > budget_tokens (else HTTP 400).
@@ -835,50 +871,27 @@ def _enforce_anthropic_budget_max_tokens(create_kwargs: Dict[str, Any]) -> None:
             if create_kwargs.get("max_tokens", 0) < min_max:
                 create_kwargs["max_tokens"] = min_max
 
-def _resolve_thinking_kwargs(config) -> Dict[str, Any]:
-    """Return provider-specific thinking kwargs, or {} when disabled/unsupported.
 
-    This is the single source of truth: any provider/model combo that does
-    not support extended thinking yields {}, so nothing is ever sent that the
-    upstream would reject.
-    """
-    effort = (getattr(config, "effort", "none") or "none").lower()
-    if effort == "none":
-        return {}
-    info = PROVIDER_THINKING.get(str(getattr(config, "provider", "")).upper())
-    if not info:
-        return {}
-    model = (getattr(config, "default_model", "") or "").lower()
-    hint = info.get("model_hint")
-    if hint and not re.search(hint, model):
-        return {}
-    kind = info["kind"]
-    if kind == "anthropic":
-        if _is_anthropic_adaptive(model):
-            # SDK 0.84.0 lacks output_config/adaptive -> send via extra_body passthrough.
-            return {"extra_body": {
-                "thinking": {"type": "adaptive"},
-                "output_config": {"effort": _ANTHROPIC_EFFORT[effort]},
-            }}
-        # Legacy: manual extended thinking. Call sites enforce max_tokens > budget.
-        return {
-            "thinking": {"type": "enabled", "budget_tokens": _ANTHROPIC_BUDGET[effort]},
-            "temperature": 1,
-        }
-    if kind == "gemini":
-        return {"extra_body": {"thinkingConfig": {
-            "thinkingBudget": _GEMINI_BUDGET[effort], "includeThoughts": True}}}
-    if kind == "deepseek":
-        return {"extra_body": {
-            "thinking": {"type": "enabled"},
-            "reasoning_effort": _OPENAI_EFFORT[effort],
-        }}
-    # openai-compatible family
-    return {"extra_body": {"reasoning_effort": _OPENAI_EFFORT[effort]}}
+def _resolve_thinking_plan_from_config(
+    config,
+    effort: Optional[str] = None,
+) -> ThinkingPlan:
+    return build_thinking_plan(
+        getattr(config, "provider", ""),
+        getattr(config, "default_model", ""),
+        getattr(config, "effort", "none"),
+        effort,
+    )
+
+
+def _resolve_thinking_kwargs(config, effort: Optional[str] = None) -> Dict[str, Any]:
+    """Return provider-specific thinking kwargs, or {} when disabled/unsupported."""
+    return _resolve_thinking_plan_from_config(config, effort).kwargs
+
 
 def is_thinking_config(config) -> bool:
-    """True when the config enables extended thinking for a supported model."""
-    return _resolve_thinking_kwargs(config) != {}
+    """True when the config's effective plan has native reasoning active."""
+    return _resolve_thinking_plan_from_config(config).active
 
 class OpenAICompatibleProvider(BaseModelProvider):
     """
@@ -891,6 +904,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
 
     async def generate(self, system_prompt: str, user_message: str, **kwargs) -> Dict[str, Any]:
         """Generate."""
+        plan = self._thinking_plan(kwargs)
 
         client = _get_cached_sdk_client(
             self.config,
@@ -917,8 +931,8 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 "max_tokens": kwargs.get('max_tokens', self.config.max_tokens),
                 "temperature": kwargs.get('temperature', self.config.temperature),
                 "top_p": kwargs.get('top_p', self.config.top_p),
-                **self._thinking_kwargs(),
             }
+            self._apply_thinking_plan(create_kwargs, plan)
             # Add response_format for structured outputs (if provided)
             if "response_format" in kwargs:
                 create_kwargs["response_format"] = kwargs["response_format"]
@@ -940,6 +954,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 latency_ms=latency,
                 success=True,
                 agentium_id=kwargs.get('agentium_id') or 'system',
+                thinking_plan=plan,
             )
 
             return {
@@ -965,6 +980,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 success=False,
                 error=str(e),
                 agentium_id=kwargs.get('agentium_id') or 'system',
+                thinking_plan=plan,
             )
             raise
         finally:
@@ -1011,6 +1027,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
 
     async def stream_generate(self, system_prompt: str, user_message: str, **kwargs):
         """Stream generate."""
+        plan = self._thinking_plan(kwargs)
 
         client = _get_cached_sdk_client(
             self.config,
@@ -1037,8 +1054,8 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 "stream": True,
                 "max_tokens": kwargs.get('max_tokens', self.config.max_tokens),
                 "temperature": kwargs.get('temperature', self.config.temperature),
-                **self._thinking_kwargs(),
             }
+            self._apply_thinking_plan(create_kwargs, plan)
             # Add response_format for structured outputs (if provided)
             if "response_format" in kwargs:
                 create_kwargs["response_format"] = kwargs["response_format"]
@@ -1186,6 +1203,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
         """
         print(f"DEBUG ENTRY: generate_with_tools called, max_iterations={max_iterations}")
 
+        plan = self._thinking_plan(kwargs)
         actual_model = kwargs.get("model", self.config.default_model)
         client = getattr(self, "_client", None) or _get_cached_sdk_client(
             self.config,
@@ -1235,10 +1253,10 @@ class OpenAICompatibleProvider(BaseModelProvider):
                     create_kwargs["prompt_cache_key"] = _pc_key
 
                 # -- Extended thinking (Task 3) ---------
-                # Merge provider-specific reasoning params (extra_body/temperature)
-                # into the call kwargs. Works for both the blocking `create` path
-                # below and the streaming path (which copies create_kwargs).
-                create_kwargs.update(self._thinking_kwargs())
+                # Apply provider-specific reasoning params, sampling constraints,
+                # and output-token headroom. Works for both the blocking `create`
+                # path below and the streaming path (which copies create_kwargs).
+                self._apply_thinking_plan(create_kwargs, plan)
 
                 rpm = getattr(self.config, "requests_per_minute", 60) or 60
                 await provider_rate_limiter.acquire(self.config.id, rpm)
@@ -1422,6 +1440,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 success=False,
                 error=str(exc),
                 agentium_id=kwargs.get("agentium_id") or "system",
+                thinking_plan=plan,
             )
             raise
         finally:
@@ -1436,6 +1455,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
             latency_ms=latency,
             success=True,
             agentium_id=kwargs.get("agentium_id") or "system",
+            thinking_plan=plan,
         )
 
         return {
@@ -1487,6 +1507,7 @@ class AnthropicProvider(BaseModelProvider):
 
     async def generate(self, system_prompt: str, user_message: str, **kwargs) -> Dict[str, Any]:
         """Generate."""
+        plan = self._thinking_plan(kwargs)
 
         client = _get_cached_sdk_client(
             self.config,
@@ -1508,10 +1529,9 @@ class AnthropicProvider(BaseModelProvider):
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_message}],
             }
-            # Extended thinking (Task 3): when active, thinking kwargs already
-            # carry temperature=1 (Anthropic requires that) and must win. When
-            # inactive, fall back to the configured temperature.
-            create_kwargs.update(self._thinking_kwargs())
+            # Extended thinking: active plans force temperature=1. Disabled or
+            # non-thinking plans fall back to the configured temperature.
+            self._apply_thinking_plan(create_kwargs, plan)
             _enforce_anthropic_budget_max_tokens(create_kwargs)
             if "temperature" not in create_kwargs:
                 create_kwargs["temperature"] = kwargs.get('temperature', self.config.temperature)
@@ -1532,6 +1552,7 @@ class AnthropicProvider(BaseModelProvider):
                 latency_ms=latency,
                 success=True,
                 agentium_id=kwargs.get('agentium_id') or 'system',
+                thinking_plan=plan,
             )
 
             return {
@@ -1551,6 +1572,7 @@ class AnthropicProvider(BaseModelProvider):
 
     async def stream_generate(self, system_prompt: str, user_message: str, **kwargs):
         """Stream generate."""
+        plan = self._thinking_plan(kwargs)
 
         client = _get_cached_sdk_client(
             self.config,
@@ -1571,8 +1593,7 @@ class AnthropicProvider(BaseModelProvider):
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_message}],
             }
-            # Extended thinking (Task 3): wins over configured temperature when active.
-            stream_kwargs.update(self._thinking_kwargs())
+            self._apply_thinking_plan(stream_kwargs, plan)
             _enforce_anthropic_budget_max_tokens(stream_kwargs)
             if "temperature" not in stream_kwargs:
                 stream_kwargs["temperature"] = kwargs.get('temperature', self.config.temperature)
@@ -1658,6 +1679,7 @@ class AnthropicProvider(BaseModelProvider):
             Same shape as OpenAICompatibleProvider.generate_with_tools() plus
             ``finish_reason`` ("stop" or "stopped_by_user" if cancelled).
         """
+        plan = self._thinking_plan(kwargs)
         actual_model = kwargs.get("model", self.config.default_model)
         client = getattr(self, "_client", None) or _get_cached_sdk_client(
             self.config,
@@ -1716,9 +1738,9 @@ class AnthropicProvider(BaseModelProvider):
                     create_kwargs["tools"] = tools
 
                 # -- Extended thinking (Task 3) ---------
-                # Merge provider-specific reasoning params (thinking/temperature
-                # for Anthropic, extra_body otherwise) into the call kwargs.
-                create_kwargs.update(self._thinking_kwargs())
+                # Apply provider-specific reasoning params, sampling constraints,
+                # and output-token headroom to this turn.
+                self._apply_thinking_plan(create_kwargs, plan)
                 _enforce_anthropic_budget_max_tokens(create_kwargs)
 
                 rpm = getattr(self.config, "requests_per_minute", 60) or 60
@@ -1871,6 +1893,7 @@ class AnthropicProvider(BaseModelProvider):
                 success=False,
                 error=str(exc),
                 agentium_id=kwargs.get("agentium_id") or "system",
+                thinking_plan=plan,
             )
             raise
         finally:
@@ -1885,6 +1908,7 @@ class AnthropicProvider(BaseModelProvider):
             latency_ms=latency,
             success=True,
             agentium_id=kwargs.get("agentium_id") or "system",
+            thinking_plan=plan,
         )
 
         return {
@@ -1911,6 +1935,7 @@ class LocalProvider(OpenAICompatibleProvider):
 
     async def generate(self, system_prompt: str, user_message: str, **kwargs) -> Dict[str, Any]:
         """Generate."""
+        plan = self._thinking_plan(kwargs)
 
         combined_prompt = f"{system_prompt}\n\nUser: {user_message}"
 
@@ -1928,13 +1953,14 @@ class LocalProvider(OpenAICompatibleProvider):
         try:
             rpm = getattr(self.config, "requests_per_minute", 60) or 60
             await provider_rate_limiter.acquire(self.config.id, rpm)
-            response = await client.chat.completions.create(
-                model=self.config.default_model,
-                messages=[{"role": "user", "content": combined_prompt}],
-                max_tokens=kwargs.get('max_tokens', self.config.max_tokens),
-                temperature=kwargs.get('temperature', self.config.temperature),
-                **self._thinking_kwargs(),
-            )
+            create_kwargs: Dict[str, Any] = {
+                "model": self.config.default_model,
+                "messages": [{"role": "user", "content": combined_prompt}],
+                "max_tokens": kwargs.get('max_tokens', self.config.max_tokens),
+                "temperature": kwargs.get('temperature', self.config.temperature),
+            }
+            self._apply_thinking_plan(create_kwargs, plan)
+            response = await client.chat.completions.create(**create_kwargs)
 
             await _record_provider_headers(self.config)
 
