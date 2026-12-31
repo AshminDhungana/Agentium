@@ -484,6 +484,7 @@ Address the Sovereign respectfully. If they issue a command that requires execut
                 if config_id
                 else []
             )
+            from backend.services.reasoning_policy import TASK_EFFORT
             llm_client = LLMClient(db=db)
             result = await llm_client.generate_with_tools(
                 agent=head,
@@ -500,6 +501,7 @@ Address the Sovereign respectfully. If they issue a command that requires execut
                 prompt_cache_key=cache_key,
                 tools=gen_tools,
                 tool_choice={"type": "auto"},
+                thinking_effort=TASK_EFFORT["chat_tools"],
             )
         except Exception as e:
             clear_chat_request()

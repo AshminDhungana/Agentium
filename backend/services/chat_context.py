@@ -277,10 +277,12 @@ async def summarize_history(
         if not provider:
             return None
 
+        from backend.services.reasoning_policy import TASK_EFFORT
         result = await provider.generate(
             system_prompt=_SUMMARY_SYSTEM,
             user_message=transcript[:12000],
             max_tokens=600,
+            thinking_effort=TASK_EFFORT["summarization"],
         )
         text = (result.get("content") or "").strip()
         if not text:

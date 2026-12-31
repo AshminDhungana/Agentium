@@ -98,12 +98,14 @@ class SkillRAG:
             api_key_manager.get_fallback_config_ids(model_config_id)
             if model_config_id else None
         )
+        from backend.services.reasoning_policy import TASK_EFFORT
         llm = LLMClient(db=db)
         result = await llm.generate(
             agent=agent,
             user_message=augmented,
             config_id=model_config_id,
             fallback_configs=fallback,
+            thinking_effort=TASK_EFFORT["skill_rag"],
         )
 
         # 8.4: detect agent self-signal of a knowledge gap
@@ -283,9 +285,11 @@ class SkillRAG:
         )
 
         try:
+            from backend.services.reasoning_policy import TASK_EFFORT
             analysis = await ModelService.generate_with_agent(
                 agent=agent,
-                user_message=creation_prompt
+                user_message=creation_prompt,
+                thinking_effort=TASK_EFFORT["skill_creation"],
             )
 
             raw = analysis.get("content", "").strip()

@@ -226,6 +226,7 @@ class SubTaskBreaker:
                 if getattr(head, "preferred_config_id", None)
                 else []
             )
+            from backend.services.reasoning_policy import TASK_EFFORT
             result = await llm_client.generate(
                 agent=head,
                 user_message=prompt,
@@ -236,6 +237,7 @@ class SubTaskBreaker:
                     "Break complex tasks into concrete, actionable sub-tasks. "
                     "Return ONLY a valid JSON array."
                 ),
+                thinking_effort=TASK_EFFORT["auto_delegation"],
             )
 
             content = result.get("content", "")

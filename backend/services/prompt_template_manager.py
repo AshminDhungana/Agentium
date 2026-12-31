@@ -678,7 +678,9 @@ Generate the skill JSON now:"""
             prompt = prompt_template_manager.get_skill_creation_prompt(
                 task_context=task_description
             )
-            response = await ModelService.generate_with_agent(agent, prompt)
+            response = await ModelService.generate_with_agent(
+                agent, prompt, thinking_effort=TASK_EFFORT["skill_creation"]
+            )
         """
         return self.SKILL_CREATION_TEMPLATE.format(task_context=task_context)
 

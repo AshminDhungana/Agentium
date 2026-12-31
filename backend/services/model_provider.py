@@ -43,6 +43,7 @@ except ImportError:
 
 from backend.services.provider_rate_limiter import provider_rate_limiter
 from backend.services.reasoning_policy import (
+    TASK_EFFORT,
     ThinkingPlan,
     build_thinking_plan,
     get_thinking_capability,
@@ -2729,7 +2730,8 @@ class ModelService:
             result = await provider.generate(
                 "You are a test assistant.",
                 "Say 'Connection successful' and nothing else.",
-                max_tokens=20
+                max_tokens=20,
+                thinking_effort=TASK_EFFORT["connection_test"],
             )
 
             success = "successful" in result['content'].lower() or len(result['content']) > 0

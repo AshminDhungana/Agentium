@@ -1105,12 +1105,14 @@ Provide a concise summary (max 300 words) that the successor agent will inherit.
                 if getattr(agent, "preferred_config_id", None)
                 else []
             )
+            from backend.services.reasoning_policy import TASK_EFFORT
             response = await llm_client.generate(
                 agent=agent,
                 user_message=prompt,
                 db=db,
                 fallback_configs=fallback_configs,
-                system_prompt_override="You are a summarization assistant. Be concise."
+                system_prompt_override="You are a summarization assistant. Be concise.",
+                thinking_effort=TASK_EFFORT["reincarnation_summary"],
             )
             return response.get("content", "No wisdom extracted")
         except Exception as e:

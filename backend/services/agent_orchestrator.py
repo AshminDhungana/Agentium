@@ -276,6 +276,7 @@ class AgentOrchestrator:
         fallback_configs = (
             api_key_manager.get_fallback_config_ids(config_id) if config_id else []
         )
+        from backend.services.reasoning_policy import effort_for_task
         llm_client = LLMClient(db=db)
         result = await llm_client.generate_with_tools(
             agent=agent,
@@ -287,6 +288,7 @@ class AgentOrchestrator:
             agent_tier=tier_str,
             task_id=getattr(task, "agentium_id", None),
             max_tool_iterations=10,
+            thinking_effort=effort_for_task(task),
             # Forward prompt-template kwargs so providers honour them
             max_tokens_multiplier=max_tokens_multiplier,
             chain_of_thought=requires_cot,
@@ -697,6 +699,7 @@ class AgentOrchestrator:
                 "subprocess shell calls, or file deletion.\n"
                 "Return ONLY Python code (the execute body). No markdown fences, no commentary."
             )
+            from backend.services.reasoning_policy import TASK_EFFORT
             gen = await llm_client.generate(
                 agent=agent,
                 user_message=(
@@ -705,6 +708,7 @@ class AgentOrchestrator:
                     "Return the execute() body that fulfills this request."
                 ),
                 system_prompt_override=system_prompt,
+                thinking_effort=TASK_EFFORT["codegen"],
             )
             raw_code = (gen or {}).get("content", "") or ""
             # Tolerate models that ignore the 'no fences' instruction.

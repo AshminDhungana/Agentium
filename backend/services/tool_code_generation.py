@@ -75,6 +75,7 @@ class ToolCodeGenerationService:
         
         # Generate code via LLM
         try:
+            from backend.services.reasoning_policy import TASK_EFFORT
             gen = await self.llm_client.generate(
                 agent=agent,
                 user_message=(
@@ -83,6 +84,7 @@ class ToolCodeGenerationService:
                     "Return the execute() body that fulfills this request."
                 ),
                 system_prompt_override=self.SYSTEM_PROMPT,
+                thinking_effort=TASK_EFFORT["codegen"],
             )
             raw_code = (gen or {}).get("content", "") or ""
         except Exception as exc:

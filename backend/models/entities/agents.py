@@ -766,11 +766,13 @@ class Agent(BaseEntity):
             if loop is None or loop.is_closed():
                 loop = asyncio.new_event_loop()
                 asyncio.set_event_loop(loop)
+            from backend.services.reasoning_policy import TASK_EFFORT
             llm_response = loop.run_until_complete(
                 ModelService.generate_with_agent(
                     agent=self,
                     user_message=compression_prompt,
                     config_id=str(config.id),
+                    thinking_effort=TASK_EFFORT["ethos_compression"],
                 )
             )
 

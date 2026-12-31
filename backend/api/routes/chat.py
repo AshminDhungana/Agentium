@@ -722,7 +722,12 @@ async def _stream_response(
 
         full_response: list[str] = []
         seq = 2 if use_envelope else 0
-        async for chunk in provider.stream_generate(full_prompt, enriched_message):
+        from backend.services.reasoning_policy import TASK_EFFORT
+        async for chunk in provider.stream_generate(
+            full_prompt,
+            enriched_message,
+            thinking_effort=TASK_EFFORT["chat_stream"],
+        ):
             full_response.append(chunk)
             if not use_envelope:
                 yield f"data: {json.dumps({'type': 'content', 'content': chunk})}\n\n"

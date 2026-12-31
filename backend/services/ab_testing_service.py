@@ -261,11 +261,13 @@ class ABTestingService:
                 if not provider:
                     raise ValueError(f"Provider not found for config {run.config_id}")
 
+                from backend.services.reasoning_policy import TASK_EFFORT
                 start_time = time.time()
                 result = await provider.generate(
                     system_prompt=experiment.system_prompt or "You are a helpful assistant.",
                     user_message=experiment.task_template,
                     agentium_id=f"ab-test-{run.id}",
+                    thinking_effort=TASK_EFFORT["ab_test"],
                 )
                 latency_ms = int((time.time() - start_time) * 1000)
 
