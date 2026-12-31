@@ -1125,6 +1125,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
         ``"stopped_by_user"``.
         """
         acc_content: List[str] = []
+        acc_reasoning: List[str] = []
         acc_tool_calls: Dict[int, Dict[str, Any]] = {}
         finish_reason: Optional[str] = None
         usage = None
@@ -1147,6 +1148,10 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 acc_content.append(delta.content)
                 if on_delta is not None:
                     await on_delta(delta.content)
+
+            reasoning_delta = getattr(delta, "reasoning_content", None)
+            if reasoning_delta:
+                acc_reasoning.append(reasoning_delta)
 
             if getattr(delta, "tool_calls", None):
                 for tc in delta.tool_calls:
@@ -1185,6 +1190,8 @@ class OpenAICompatibleProvider(BaseModelProvider):
             "role": "assistant",
             "content": "".join(acc_content) or None,
         }
+        if acc_reasoning:
+            msg["reasoning_content"] = "".join(acc_reasoning)
         if tool_calls:
             msg["tool_calls"] = tool_calls
 
@@ -1322,22 +1329,36 @@ class OpenAICompatibleProvider(BaseModelProvider):
                     finish_reason = response.choices[0].finish_reason
                     msg_tool_calls = msg.tool_calls
                     msg_content = msg.content
+                    reasoning_text = _reasoning_content_from_message(msg)
                     print(f"DEBUG: msg_tool_calls={msg_tool_calls}, msg_content={msg_content}, finish_reason={finish_reason}")
-                    # Append raw assistant turn to history so the next
-                    # iteration has full context.  model_dump(exclude_none=True)
-                    # avoids sending null fields that some providers reject.
-                    try:
-                        conversation.append({
-                            "role": "assistant",
-                            "content": msg.content or "",
-                            **({"tool_calls": [tc.model_dump() for tc in msg.tool_calls]} if msg.tool_calls else {}),
-                        })
-                    except Exception:
-                        conversation.append({
-                            "role": "assistant",
-                            "content": msg.content or "",
-                            **({"tool_calls": [tc.model_dump() for tc in msg.tool_calls]} if msg.tool_calls else {}),
-                        })
+                    # Append assistant turn to history so the next iteration has
+                    # full context. Preserve provider reasoning_content for
+                    # DeepSeek/Moonshot/OpenAI-compatible tool round-trips, and
+                    # omit null/empty fields some upstreams reject.
+                    tool_calls_payload = []
+                    for tc in msg.tool_calls or []:
+                        if isinstance(tc, dict):
+                            tool_calls_payload.append(tc)
+                        elif hasattr(tc, "model_dump"):
+                            tool_calls_payload.append(tc.model_dump())
+                        else:
+                            tool_calls_payload.append({
+                                "id": tc.id,
+                                "type": "function",
+                                "function": {
+                                    "name": tc.function.name,
+                                    "arguments": tc.function.arguments,
+                                },
+                            })
+                    assistant_turn: Dict[str, Any] = {
+                        "role": "assistant",
+                        "content": msg.content or "",
+                    }
+                    if tool_calls_payload:
+                        assistant_turn["tool_calls"] = tool_calls_payload
+                    if reasoning_text:
+                        assistant_turn["reasoning_content"] = reasoning_text
+                    conversation.append(assistant_turn)
 
                 if turn_usage:
                     total_prompt_tokens     += getattr(turn_usage, "prompt_tokens", 0)     or 0

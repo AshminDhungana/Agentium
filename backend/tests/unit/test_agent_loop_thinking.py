@@ -280,3 +280,62 @@ def test_openai_generate_returns_reasoning_content(mock_client):
     result = asyncio.run(provider.generate("sys", "hi"))
     assert result["content"] == "answer"
     assert result["thinking_text"] == "because"
+
+def test_openai_tool_loop_roundtrips_reasoning_content(mock_client):
+    from types import SimpleNamespace
+
+    tc = SimpleNamespace(
+        id="call_1",
+        function=SimpleNamespace(name="lookup", arguments='{"q":"x"}'),
+    )
+    first = SimpleNamespace(
+        choices=[SimpleNamespace(
+            message=SimpleNamespace(content=None, tool_calls=[tc], reasoning_content="step 1 plan"),
+            finish_reason="tool_calls",
+        )],
+        usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5),
+        model="deepseek-v4-pro",
+    )
+    second = SimpleNamespace(
+        choices=[SimpleNamespace(
+            message=SimpleNamespace(content="done", tool_calls=None, reasoning_content="step 2"),
+            finish_reason="stop",
+        )],
+        usage=SimpleNamespace(prompt_tokens=8, completion_tokens=4),
+        model="deepseek-v4-pro",
+    )
+    mock_client.chat.completions.create = AsyncMock(side_effect=[first, second])
+    provider = mp.OpenAICompatibleProvider(_ThinkConfig("DEEPSEEK", "deepseek-v4-pro", "high"))
+    result = asyncio.run(provider.generate_with_tools(
+        system_prompt="sys",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[{"type": "function", "function": {"name": "lookup"}}],
+        tool_executor=AsyncMock(return_value="ok"),
+        max_iterations=3,
+        agentium_id="test",
+    ))
+    assert result["content"] == "done"
+    second_messages = mock_client.chat.completions.create.call_args_list[1].kwargs["messages"]
+    assistant = next(m for m in second_messages if m.get("role") == "assistant")
+    assert assistant["reasoning_content"] == "step 1 plan"
+    assert any(m.get("role") == "tool" for m in second_messages)
+    assistant_turns = [m for m in result["messages"] if m.get("role") == "assistant"]
+    assert assistant_turns[0]["reasoning_content"] == "step 1 plan"
+
+
+def test_stream_assembly_collects_reasoning_content():
+    async def chunks():
+        for delta in (
+            SimpleNamespace(content=None, reasoning_content="think ", tool_calls=None),
+            SimpleNamespace(content=None, reasoning_content="more", tool_calls=None),
+            SimpleNamespace(content="answer", reasoning_content=None, tool_calls=None),
+        ):
+            yield SimpleNamespace(
+                choices=[SimpleNamespace(delta=delta, finish_reason=None)],
+                usage=None,
+            )
+
+    provider = mp.OpenAICompatibleProvider(_ThinkConfig("DEEPSEEK", "deepseek-v4-pro", "high"))
+    msg, usage, finish = asyncio.run(provider._assemble_stream_turn(chunks(), None, None))
+    assert msg["content"] == "answer"
+    assert msg["reasoning_content"] == "think more"
