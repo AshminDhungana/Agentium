@@ -531,7 +531,7 @@ class CriticService:
             return (preflight_verdict, preflight_reason, preflight_suggestions)
 
         try:
-            return await self._ai_review(critic, task, output_content, critic_type)
+            return await self._ai_review(db, critic, task, output_content, critic_type)
         except Exception as exc:
             logger.warning(
                 "AI review failed for task %s (%s critic): %s. Falling back to rule-based.",
@@ -541,25 +541,28 @@ class CriticService:
 
     async def _ai_review(
         self,
+        db: Session,
         critic: CriticAgent,
         task: Optional[Task],
         output_content: str,
         critic_type: CriticType,
     ) -> tuple:
         """Call the AI model to review the output and return the parsed verdict."""
-        from backend.services.model_provider import ModelService
+        from backend.core.llm_client import LLMClient
+        from backend.services.reasoning_policy import TASK_EFFORT
 
-        model_key = critic.preferred_review_model or self.CRITIC_DEFAULT_MODEL
         system_prompt = self._build_critic_system_prompt(critic_type)
         user_prompt = self._build_critic_user_prompt(critic_type, task, output_content)
 
-        raw_response = await ModelService.generate(
-            model_key=model_key,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            max_tokens=512,
-            temperature=0.1,
+        result = await LLMClient(db=db).generate(
+            agent=critic,
+            system_prompt_override=system_prompt,
+            user_message=user_prompt,
+            config_id=getattr(critic, "preferred_config_id", None),
+            max_tokens=2048,
+            thinking_effort=TASK_EFFORT["critic"],
         )
+        raw_response = result.get("content", "") or ""
         return self._parse_ai_verdict(raw_response)
 
     def _build_critic_system_prompt(self, critic_type: CriticType) -> str:

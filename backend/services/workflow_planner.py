@@ -106,14 +106,19 @@ class WorkflowPlanner:
 
     async def _llm_parse(self, message: str) -> List[SubTaskSpec]:
         """Call the head agent's model to extract sub-tasks."""
-        from backend.services.model_provider import ModelService
+        from backend.core.llm_client import LLMClient
+        from backend.services.reasoning_policy import TASK_EFFORT
 
-        svc = ModelService()
-        raw: str = await svc.generate(
-            system_prompt=_SYSTEM_PROMPT,
+        llm = LLMClient(db=None)
+        result = await llm.generate(
+            agent=None,
             user_message=message,
+            config_id=self.model_config_id,
+            system_prompt_override=_SYSTEM_PROMPT,
             max_tokens=1024,
+            thinking_effort=TASK_EFFORT["workflow_planning"],
         )
+        raw: str = (result.get("content") or "").strip()
         # Strip optional markdown fences
         raw = raw.strip()
         if raw.startswith("```"):
