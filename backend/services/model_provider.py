@@ -2421,16 +2421,20 @@ class ModelService:
 
         from backend.services.api_key_manager import api_key_manager
 
-        system_prompt = system_prompt_override or (
-            agent.ethos.mission_statement if agent.ethos else "You are an AI assistant."
-        )
+        ethos = getattr(agent, "ethos", None) if agent is not None else None
+        if system_prompt_override:
+            system_prompt = system_prompt_override
+        elif ethos and getattr(ethos, "mission_statement", None):
+            system_prompt = ethos.mission_statement
+        else:
+            system_prompt = "You are an AI assistant."
 
-        if agent.ethos:
+        if ethos:
             try:
-                rules = json.loads(agent.ethos.behavioral_rules) if agent.ethos.behavioral_rules else []
+                rules = json.loads(ethos.behavioral_rules) if ethos.behavioral_rules else []
                 if rules:
                     system_prompt += "\n\nBehavioral Rules:\n" + "\n".join(f"- {r}" for r in rules[:10])
-            except:
+            except Exception:
                 pass
 
         # System prompt boundary enforcement (Sandwich Defense)
@@ -2446,12 +2450,17 @@ class ModelService:
             + "\n─── END USER MESSAGE ───"
         )
 
+        config = getattr(provider, "config", None)
+        provider_config_id = getattr(config, "id", None)
+
         try:
             result = await provider.generate(system_prompt, wrapped_user_message, **kwargs)
-            api_key_manager.mark_key_success(provider.config.id)
+            if provider_config_id:
+                api_key_manager.mark_key_success(provider_config_id)
             cost = result.get("cost_usd", 0.0)
             tokens = result.get("tokens_used", 0)
-            api_key_manager.record_spend(provider.config.id, cost, tokens)
+            if provider_config_id:
+                api_key_manager.record_spend(provider_config_id, cost, tokens)
 
             from backend.core.response_guard import guard_model_response
             if "content" in result and isinstance(result["content"], str):
@@ -2460,7 +2469,8 @@ class ModelService:
             return result
         except Exception as e:
             is_rate_limit = "rate limit" in str(e).lower() or "429" in str(e)
-            api_key_manager.mark_key_failed(provider.config.id, error=str(e), is_rate_limit=is_rate_limit)
+            if provider_config_id:
+                api_key_manager.mark_key_failed(provider_config_id, error=str(e), is_rate_limit=is_rate_limit)
             raise
 
     @staticmethod

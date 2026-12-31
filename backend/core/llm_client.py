@@ -22,6 +22,7 @@ from typing import Dict, Any, Optional, List, Callable, Awaitable
 from sqlalchemy.orm import Session
 
 from backend.services.model_provider import ModelService
+from backend.services.reasoning_policy import TASK_EFFORT
 from backend.services.api_key_manager import api_key_manager
 from backend.services.provider_rate_limiter import provider_rate_limiter
 
@@ -289,6 +290,7 @@ class LLMClient:
         system_prompt_override: Optional[str] = None,
         max_retries: Optional[int] = None,
         fallback_configs: Optional[List[str]] = None,
+        thinking_effort: Optional[str] = None,
         **kwargs,
     ) -> Dict[str, Any]:
         """Generate a response from an LLM with retry, failover, and CB integration."""
@@ -350,6 +352,7 @@ class LLMClient:
                         user_id=user_id,
                         config_id=attempt_config_id,
                         system_prompt_override=system_prompt_override,
+                        thinking_effort=thinking_effort,
                         **kwargs,
                     )
                     cb = self._get_cb(effective_config_id)
@@ -455,6 +458,7 @@ class LLMClient:
         on_delta: Optional[Callable[[str], Awaitable[None]]] = None,
         cancel_event: Optional[asyncio.Event] = None,
         on_tool_start: Optional[Callable[[List[Dict], int], Awaitable[None]]] = None,
+        thinking_effort: Optional[str] = None,
         **kwargs,
     ) -> Dict[str, Any]:
         """Tool-aware generation with retry, failover, and CB integration."""
@@ -524,6 +528,7 @@ class LLMClient:
                         on_tool_start=on_tool_start,
                         cancel_event=cancel_event,
                         channel="text",
+                        thinking_effort=thinking_effort,
                         **kwargs,
                     )
                     cb = self._get_cb(effective_config_id)
@@ -668,8 +673,10 @@ class LLMClient:
         config_id: Optional[str] = None,
         agent_tier: Optional[str] = None,
         available_tools: Optional[list] = None,
+        thinking_effort: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Constrained decision call: forces the model to emit a `decide` tool call."""
+        effort = thinking_effort if thinking_effort is not None else TASK_EFFORT["routing"]
         system_prompt = (
             "You are a routing decider for an agent in a hierarchical AI council. "
             "Given the message and the list of available tools, choose the single best "
@@ -691,6 +698,7 @@ class LLMClient:
             system_prompt_override=system_prompt,
             agent_tier=agent_tier,
             max_tool_iterations=1,
+            thinking_effort=effort,
             **{"tools": [self.DECISION_TOOL], "tool_choice": {"type": "function", "function": {"name": "decide"}}},
         )
 
