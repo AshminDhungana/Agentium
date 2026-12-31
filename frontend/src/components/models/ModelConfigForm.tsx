@@ -55,17 +55,17 @@ type Effort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 // effort control for a model the backend refuses to gate, or vice-versa.
 // When editing a hint here, update the backend copy identically (and vice-versa).
 const THINKING_PROVIDERS: Record<string, RegExp | null> = {
-    OPENAI: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)/i,
-    AZURE_OPENAI: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)/i,
-    ANTHROPIC: /claude-(3[-.]?(5|7)|fable|mythos|opus|sonnet|haiku)/i,
-    GEMINI: /gemini-(2\.5|3|3\.5|4|helium)/i,
+    OPENAI: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)|gpt-oss|qwen|r1|qwq|reason|thinking|z1|magistral|deepseek/i,
+    AZURE_OPENAI: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)|gpt-oss|qwen|r1|qwq|reason|thinking|z1|magistral|deepseek/i,
+    ANTHROPIC: /claude-(3[-.]?7|(?:fable|mythos)-5|(?:opus|sonnet|haiku)-(?:3[-.]?7|4|5))/i,
+    GEMINI: /gemini-(2\.5|3|3\.5|4|helium|neon|hydrogen|carbon)/i,
     DEEPSEEK: /deepseek|reasoner/i,
     GROQ: /gpt-oss|qwen|r1|qwq|reason/i,
     MISTRAL: /magistral|thinking/i,
     TOGETHER: /r1|qwq|reasoner|thinking|gpt-oss/i,
     MOONSHOT: /k2|k3|kimi/i,
     LOCAL: /qwq|r1|deepseek|thinking|z1|qwen3/i,
-    CUSTOM: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6)|qwq|r1|reasoner|thinking|gpt-oss/i,
+    CUSTOM: /(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)|gpt-oss|qwen|r1|qwq|reason|thinking|z1|magistral|deepseek|k2|k3|kimi/i,
     // COHERE: omitted -> hidden
 };
 

@@ -2,12 +2,13 @@
 DeepThinkTool — Universal extended reasoning for all agents on all providers.
 
 Routing:
-  - Select the highest-priority ACTIVE model config from the database.
-  - If that provider/model supports native reasoning and the config's effort
-    ceiling allows it, call ``provider.generate(thinking_effort="high")`` on
-    the unified provider path (Anthropic, OpenAI-compatible, Gemini, ...).
+  - Scan ACTIVE model configs ordered by priority then default flag.
+  - Pick the first config whose provider/model supports native reasoning and
+    whose effort ceiling is not ``none``; call
+    ``provider.generate(thinking_effort="high")`` on the unified provider
+    path (Anthropic, OpenAI-compatible, Gemini, ...).
   - Otherwise fall back to a structured XML chain-of-thought prompt on the
-    same provider.
+    highest-priority ACTIVE config.
 
 Returns a normalised ThinkingResult dict so callers never need to know
 which path executed.

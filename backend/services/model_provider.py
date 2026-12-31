@@ -638,10 +638,6 @@ class BaseModelProvider(ABC):
         except:
             return None
 
-    def _thinking_kwargs(self) -> Dict[str, Any]:
-        """Return provider-specific extended-thinking kwargs (or {})."""
-        return _resolve_thinking_kwargs(self.config)
-
     def _resolve_thinking_plan(self, effort: Optional[str] = None) -> ThinkingPlan:
         """Resolve the provider plan for this config, optionally overridden."""
         return _resolve_thinking_plan_from_config(self.config, effort)
@@ -789,20 +785,18 @@ def _normalize_tool_choice(tool_choice: Any) -> Any:
     return tool_choice
 
 # ---------------
-# Extended-thinking wiring (Task 3).
+# Provider/model thinking hints.
 #
-# A single source of truth that maps a UserModelConfig.effort value to the
-# provider-specific extended-thinking / reasoning parameter shape. Every create
-# call in the provider classes spreads `**self._thinking_kwargs()`; this helper
-# guarantees that ONLY valid combinations are ever produced:
-#   * effort == "none"            -> {}
-#   * unsupported provider        -> {}   (e.g. COHERE is intentionally absent)
-#   * model fails the model_hint  -> {}   (e.g. gpt-4o is not a reasoning model)
-# so nothing invalid is ever sent upstream.
+# Actual reasoning payload resolution lives in
+# ``backend/services/reasoning_policy.py`` (``build_thinking_plan``), which
+# handles effort ceilings, clamping, sampling constraints, and disable
+# semantics per provider family.  ``PROVIDER_THINKING`` below is the
+# model-hint table mirrored by the frontend effort selector; keep its patterns
+# aligned with the capability registry.
 # ---------------
 
 # Per-provider extended-thinking strategy. `kind` selects the param shape;
-# `model_hint` (optional regex) gates both UI visibility and param emission.
+# `model_hint` (optional regex) gates UI visibility.
 #
 # CROSS-REFERENCE: THINKING_PROVIDERS in
 # frontend/src/components/models/ModelConfigForm.tsx is a hand-copied mirror of
@@ -810,10 +804,10 @@ def _normalize_tool_choice(tool_choice: Any) -> Any:
 # the UI may show the effort control for a model the backend refuses to gate.
 # When editing a hint here, update the frontend copy identically (and vice-versa).
 PROVIDER_THINKING = {
-    "OPENAI":        {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)"},
-    "AZURE_OPENAI": {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)"},
-    "ANTHROPIC":     {"kind": "anthropic", "model_hint": r"claude-(3[-.]?(5|7)|fable|mythos|opus|sonnet|haiku)"},
-    "GEMINI":        {"kind": "gemini",    "model_hint": r"gemini-(2\.5|3|3\.5|4|helium)"},
+    "OPENAI":        {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)|gpt-oss|qwen|r1|qwq|reason|thinking|z1|magistral|deepseek"},
+    "AZURE_OPENAI": {"kind": "openai",   "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)|gpt-oss|qwen|r1|qwq|reason|thinking|z1|magistral|deepseek"},
+    "ANTHROPIC":     {"kind": "anthropic", "model_hint": r"claude-(3[-.]?7|(?:fable|mythos)-5|(?:opus|sonnet|haiku)-(?:3[-.]?7|4|5))"},
+    "GEMINI":        {"kind": "gemini",    "model_hint": r"gemini-(2\.5|3|3\.5|4|helium|neon|hydrogen|carbon)"},
     "DEEPSEEK":      {"kind": "deepseek", "model_hint": r"deepseek|reasoner"},
     "GROQ":          {"kind": "openai",   "model_hint": r"gpt-oss|qwen|r1|qwq|reason"},
     "MISTRAL":       {"kind": "openai",   "model_hint": r"magistral|thinking"},
@@ -821,15 +815,9 @@ PROVIDER_THINKING = {
     "MOONSHOT":      {"kind": "deepseek", "model_hint": r"k2|k3|kimi"},
     "LOCAL":         {"kind": "openai",   "model_hint": r"qwq|r1|deepseek|thinking|z1|qwen3"},
     "CUSTOM":        {"kind": "openai",
-                     "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6)|qwq|r1|reasoner|thinking|gpt-oss"},
+                     "model_hint": r"(^|[-/])(o1|o3|o4|gpt-5|gpt-6|codex)|gpt-oss|qwen|r1|qwq|reason|thinking|z1|magistral|deepseek|k2|k3|kimi"},
     # COHERE intentionally omitted -> no thinking
 }
-
-
-def _is_anthropic_adaptive(model: str) -> bool:
-    """True for Anthropic models that require adaptive thinking (no budget_tokens)."""
-    cap = get_thinking_capability("ANTHROPIC", model)
-    return cap is not None and cap.family == "anthropic_adaptive"
 
 
 def _thinking_mode_from_kwargs(tk: Dict[str, Any]) -> str:
@@ -2047,13 +2035,16 @@ class LocalProvider(OpenAICompatibleProvider):
             plan = self._resolve_thinking_plan()
         url = f"{self.base_url}/generate" if self.base_url else settings.OLLAMA_BASE_URL.replace("/v1", "/api/generate")
 
+        num_predict = kwargs.get('max_tokens', self.config.max_tokens)
+        if plan.min_output_tokens:
+            num_predict = max(num_predict or 0, plan.min_output_tokens)
         payload = {
             "model": self.config.default_model,
             "prompt": f"{system_prompt}\n\nUser: {user_message}\nAssistant:",
             "stream": False,
             "options": {
                 "temperature": kwargs.get('temperature', self.config.temperature),
-                "num_predict": kwargs.get('max_tokens', self.config.max_tokens)
+                "num_predict": num_predict
             }
         }
         if plan.active:

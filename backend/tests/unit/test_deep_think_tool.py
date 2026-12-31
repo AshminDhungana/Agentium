@@ -58,12 +58,38 @@ def test_deep_think_no_action():
 
 
 def test_pick_configs_uses_real_columns():
-    cfg = FakeConfig(ProviderType.ANTHROPIC, "claude-opus-5-6")
-    db = _mock_db([cfg])
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
 
-    assert deep_think_tool._pick_configs(db) == [cfg]
-    db.query.return_value.filter.assert_called_once()
-    db.query.return_value.filter_by.assert_not_called()
+    from backend.models.entities.base import Base
+    from backend.models.entities.user_config import ConnectionStatus, UserModelConfig
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine, tables=[UserModelConfig.__table__])
+    session = sessionmaker(bind=engine)()
+    try:
+        session.add_all([
+            UserModelConfig(
+                provider=ProviderType.ANTHROPIC,
+                config_name="active",
+                default_model="claude-opus-5-6",
+                status=ConnectionStatus.ACTIVE,
+                priority=2,
+            ),
+            UserModelConfig(
+                provider=ProviderType.OPENAI,
+                config_name="inactive",
+                default_model="gpt-4o",
+                status=ConnectionStatus.ERROR,
+                priority=1,
+            ),
+        ])
+        session.commit()
+
+        configs = deep_think_tool._pick_configs(session)
+        assert [cfg.config_name for cfg in configs] == ["active"]
+    finally:
+        session.close()
 
 
 def test_deep_think_native_path_uses_provider(monkeypatch):
@@ -101,6 +127,33 @@ def test_deep_think_native_path_uses_provider(monkeypatch):
     assert result["model_used"] == "claude-opus-5-6"
     assert result["tokens_used"] == 42
     assert captured["thinking_effort"] == "high"
+
+
+def test_deep_think_native_capable_config_with_none_ceiling_uses_cot(monkeypatch):
+    import backend.services.model_provider as mp
+
+    captured = {}
+
+    class FakeProvider:
+        def __init__(self, config):
+            self.config = config
+
+        async def generate(self, **kwargs):
+            captured.update(kwargs)
+            return {
+                "content": "<thinking>reasoning</thinking>final",
+                "model": "claude-opus-5-6",
+                "tokens_used": 10,
+            }
+
+    monkeypatch.setitem(mp.PROVIDERS, ProviderType.ANTHROPIC, FakeProvider)
+    cfg = FakeConfig(ProviderType.ANTHROPIC, "claude-opus-5-6", effort="none")
+    db = _mock_db([cfg])
+
+    result = asyncio_run(deep_think_tool.execute(problem="test", db=db))
+    assert result["provider_path"] == "cot_prompt"
+    assert result["conclusion"] == "final"
+    assert captured.get("thinking_effort") == "none"
 
 
 def test_deep_think_cot_fallback_uses_provider(monkeypatch):

@@ -155,7 +155,7 @@ def _model_name(model: Any) -> str:
     if model is None:
         return ""
     raw = getattr(model, "value", model)
-    return str(raw).strip().lower().replace("_", "-")
+    return re.sub(r"[\s_]+", "-", str(raw).strip().lower())
 
 
 _ANTHROPIC_ADAPTIVE_RE = re.compile(
@@ -279,11 +279,16 @@ def _gemini_capability(model: str) -> Optional[ThinkingCapability]:
     return None
 
 
+_UNSUPPORTED_PROVIDERS = frozenset({"COHERE", "OPENROUTER", "XAI"})
+
+
 def get_thinking_capability(provider: Any, model: Any) -> Optional[ThinkingCapability]:
     """Return the reasoning capability for a provider/model pair, or None."""
     prov = _provider_name(provider)
     m = _model_name(model)
 
+    if prov in _UNSUPPORTED_PROVIDERS:
+        return None
     if prov == "ANTHROPIC":
         return _anthropic_capability(m)
     if prov in {"OPENAI", "AZURE_OPENAI", "AZURE", "CUSTOM", "OPENAI_COMPATIBLE"}:
@@ -302,27 +307,31 @@ def get_thinking_capability(provider: Any, model: Any) -> Optional[ThinkingCapab
             sampling="strip",
             mode="deepseek",
         )
-    if prov == "MOONSHOT" or "kimi" in m or _KIMI_K3_RE.search(m):
-        if _KIMI_K3_RE.search(m):
-            supported = (
-                ("low", "medium", "high", "xhigh", "max")
-                if _KIMI_K3_2_RE.search(m)
-                else ("low", "high", "max")
-            )
-            return ThinkingCapability(
-                family="moonshot_k3",
-                supported=supported,
-                can_disable=False,
-                sampling="temperature_one",
-                mode="moonshot",
-            )
+    if _KIMI_K3_RE.search(m):
+        supported = (
+            ("low", "medium", "high", "xhigh", "max")
+            if _KIMI_K3_2_RE.search(m)
+            else ("low", "high", "max")
+        )
+        return ThinkingCapability(
+            family="moonshot_k3",
+            supported=supported,
+            can_disable=False,
+            sampling="temperature_one",
+            mode="moonshot",
+        )
+    if "k2" in m or "kimi" in m:
         return ThinkingCapability(
             family="moonshot_legacy",
             supported=("low", "medium", "high", "xhigh", "max"),
             can_disable=True,
             sampling="strip",
-            mode="deepseek",
+            mode="moonshot_legacy",
         )
+
+    # NOTE: Non-reasoning Moonshot models (e.g. ``moonshot-v1-8k``) and
+    # unsupported/aggregator providers (handled by _UNSUPPORTED_PROVIDERS above)
+    # intentionally return None so no reasoning parameter is emitted.
 
     # Generic OpenAI-compatible reasoning models (Groq, Mistral, Together,
     # Local, etc.) only get reasoning params when the model is recognizable.

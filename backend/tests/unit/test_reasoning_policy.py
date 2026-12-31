@@ -103,10 +103,39 @@ def test_moonshot_k3_never_sends_thinking_param_and_clamps():
     assert plan.kwargs == {"extra_body": {"reasoning_effort": "low"}}
 
 
+def test_moonshot_legacy_kimi_gets_deepseek_style_payload():
+    plan = build_thinking_plan("MOONSHOT", "kimi-k2", "high", "high")
+    assert plan.family == "moonshot_legacy"
+    assert plan.mode == "moonshot_legacy"
+    assert plan.kwargs == {"extra_body": {
+        "thinking": {"type": "enabled"}, "reasoning_effort": "high"}}
+    plan = build_thinking_plan("MOONSHOT", "kimi-k2", "high", "none")
+    assert plan.kwargs == {"extra_body": {"thinking": {"type": "disabled"}}}
+
+
+def test_non_reasoning_moonshot_models_are_noop():
+    assert is_thinking_supported("MOONSHOT", "moonshot-v1-8k") is False
+    assert build_thinking_plan("MOONSHOT", "moonshot-v1-8k", "high", "high").kwargs == {}
+    assert build_thinking_plan("MOONSHOT", "moonshot-v1-8k", "high", "none").kwargs == {}
+
+
+def test_anthropic_model_names_tolerate_spaces():
+    cap = get_thinking_capability("ANTHROPIC", "claude opus 5 6")
+    assert cap is not None and cap.family == "anthropic_adaptive"
+    plan = build_thinking_plan("ANTHROPIC", "claude opus 5 6", "xhigh", "xhigh")
+    assert plan.kwargs["extra_body"]["output_config"]["effort"] == "xhigh"
+    plan = build_thinking_plan("ANTHROPIC", "claude 3.7 sonnet", "high", "high")
+    assert plan.family == "anthropic_legacy"
+
+
 def test_non_reasoning_models_are_noop():
     assert is_thinking_supported("OPENAI", "gpt-4o") is False
     assert build_thinking_plan("OPENAI", "gpt-4o", "high", "high").kwargs == {}
     assert build_thinking_plan("COHERE", "command-r", "high", "high").kwargs == {}
+    assert build_thinking_plan("OPENROUTER", "openai/gpt-6.3", "high", "high").kwargs == {}
+    assert build_thinking_plan("OPENROUTER", "deepseek/deepseek-r1", "high", "high").kwargs == {}
+    assert build_thinking_plan("XAI", "grok-4", "high", "high").kwargs == {}
+    assert build_thinking_plan("XAI", "grok-3-thinking", "high", "high").kwargs == {}
 
 
 def test_effort_for_task_uses_type_and_complexity():
