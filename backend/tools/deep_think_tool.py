@@ -2,10 +2,12 @@
 DeepThinkTool — Universal extended reasoning for all agents on all providers.
 
 Routing:
-  - Anthropic key available + capable model → native extended thinking API
-    (claude-3-7-sonnet-20250219, claude-opus-4-5, claude-sonnet-4-5)
-  - Any other provider (OpenAI, Groq, Gemini, Mistral, local, …)
-    → structured XML chain-of-thought prompt
+  - Select the highest-priority ACTIVE model config from the database.
+  - If that provider/model supports native reasoning and the config's effort
+    ceiling allows it, call ``provider.generate(thinking_effort="high")`` on
+    the unified provider path (Anthropic, OpenAI-compatible, Gemini, ...).
+  - Otherwise fall back to a structured XML chain-of-thought prompt on the
+    same provider.
 
 Returns a normalised ThinkingResult dict so callers never need to know
 which path executed.
@@ -18,19 +20,17 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
+
+from backend.services.reasoning_policy import (
+    TASK_EFFORT,
+    cap_effort,
+    get_thinking_capability,
+)
 
 logger = logging.getLogger(__name__)
 
-# ── Models that support Anthropic native extended thinking ─────────────────────
-NATIVE_THINKING_MODELS = {
-    "claude-3-7-sonnet-20250219",
-    "claude-opus-4-5",
-    "claude-sonnet-4-5",
-    "claude-3-5-sonnet-20241022",
-}
-
-# ── CoT scaffold injected as a system-prompt addendum for non-Anthropic paths ──
+# ── CoT scaffold injected as a system-prompt addendum for non-native paths ────
 COT_SYSTEM_ADDENDUM = """
 
 Before answering, reason through the problem inside <thinking> tags.
@@ -81,8 +81,9 @@ class DeepThinkTool:
         Args:
             problem:       The question, task, or decision to reason through.
             context:       Optional background context or constraints.
-            budget_tokens: Anthropic thinking token budget (1 024–32 000,
-                           native path only). Ignored on CoT path.
+            budget_tokens: Output token headroom hint (4096–32000).  Provider
+                           reasoning effort is chosen by the reasoning policy,
+                           not by this budget.
             agent_id:      Calling agent's ID — used for usage logging.
             db:            SQLAlchemy session injected by tool_creation_service.
                            Required for model-config lookup; if None the tool
@@ -92,7 +93,7 @@ class DeepThinkTool:
             thinking_text  – raw reasoning scratchpad
             conclusion     – final answer / decision
             confidence     – 0.0–1.0 self-reported heuristic
-            provider_path  – "anthropic_native" | "cot_prompt" | "no_config" | "error"
+            provider_path  – "anthropic_native" | "provider_reasoning" | "cot_prompt" | "no_config" | "error"
             model_used     – model identifier string
             tokens_used    – integer
             latency_ms     – integer
@@ -101,35 +102,39 @@ class DeepThinkTool:
         """
         start = time.monotonic()
 
-        # ── 1. Pick best available model config from DB ────────────────────────
-        anthropic_cfg = None
-        fallback_cfg  = None
-
-        if db is not None:
-            anthropic_cfg, fallback_cfg = self._pick_configs(db)
+        # ── 1. Pick active model configs from DB ───────────────────────────────
+        configs = self._pick_configs(db) if db is not None else []
 
         # ── 2. Route to best available path ───────────────────────────────────
         try:
-            if anthropic_cfg is not None:
-                result = await self._run_native_thinking(
-                    config=anthropic_cfg,
-                    problem=problem,
-                    context=context,
-                    budget_tokens=max(1024, int(budget_tokens)),
-                    agent_id=agent_id,
-                )
-            elif fallback_cfg is not None:
-                result = await self._run_cot_prompt(
-                    config=fallback_cfg,
-                    problem=problem,
-                    context=context,
-                    agent_id=agent_id,
-                )
-            else:
+            if not configs:
                 result = self._run_cot_no_config(problem, context)
+            else:
+                native_cfg = None
+                for cfg in configs:
+                    cap = get_thinking_capability(cfg.provider, cfg.default_model)
+                    if cap is None:
+                        continue
+                    effective = cap_effort(
+                        getattr(cfg, "effort", "none"),
+                        TASK_EFFORT["deep_think"],
+                    )
+                    if effective != "none":
+                        native_cfg = cfg
+                        break
+
+                chosen = native_cfg or configs[0]
+                result = await self._run_provider(
+                    config=chosen,
+                    problem=problem,
+                    context=context,
+                    agent_id=agent_id,
+                    budget_tokens=budget_tokens,
+                    use_native=native_cfg is not None,
+                )
 
         except Exception as exc:
-            logger.exception(f"[DeepThinkTool] execution error: {exc}")
+            logger.exception("[DeepThinkTool] execution error: %s", exc)
             return {
                 "thinking_text": "",
                 "conclusion":    f"Deep thinking failed: {exc}",
@@ -149,132 +154,95 @@ class DeepThinkTool:
 
     # ── Private: config selection ──────────────────────────────────────────────
 
-    def _pick_configs(self, db):
+    def _pick_configs(self, db) -> list:
         """
-        Scan active UserModelConfigs from the DB and return
-        (best_anthropic_config, best_fallback_config).
-        Returns (None, None) on any DB error — the tool will then
-        fall back to the no-config CoT scaffold.
+        Return ACTIVE UserModelConfigs ordered by priority then default flag.
+        Returns [] on any DB error — the tool then falls back to no_config.
         """
         try:
             from backend.models.entities.user_config import (
                 UserModelConfig,
-                ProviderType,
                 ConnectionStatus,
             )
 
-            configs = (
+            return (
                 db.query(UserModelConfig)
-                .filter_by(is_active=True, connection_status=ConnectionStatus.ACTIVE)
+                .filter(UserModelConfig.status == ConnectionStatus.ACTIVE)
+                .order_by(
+                    UserModelConfig.priority.asc(),
+                    UserModelConfig.is_default.desc(),
+                )
                 .all()
             )
         except Exception as exc:
-            logger.warning(f"[DeepThinkTool] DB config lookup failed: {exc}")
-            return None, None
+            logger.warning("[DeepThinkTool] DB config lookup failed: %s", exc)
+            return []
 
-        anthropic_cfg = None
-        fallback_cfg  = None
+    # ── Private: unified provider path ─────────────────────────────────────────
 
-        for cfg in configs:
-            if cfg.provider == ProviderType.ANTHROPIC:
-                model = cfg.default_model or ""
-                # Prefer models with confirmed native thinking support
-                if any(m in model for m in NATIVE_THINKING_MODELS):
-                    anthropic_cfg = cfg
-                elif anthropic_cfg is None:
-                    # Accept any Anthropic config as a secondary fallback;
-                    # the API call will error gracefully if the model doesn't
-                    # support thinking — caught by the outer try/except.
-                    anthropic_cfg = cfg
-            elif fallback_cfg is None:
-                fallback_cfg = cfg
-
-        return anthropic_cfg, fallback_cfg
-
-    # ── Private: Anthropic native extended thinking ────────────────────────────
-
-    async def _run_native_thinking(
+    async def _run_provider(
         self,
         config,
         problem: str,
         context: Optional[str],
+        agent_id: Optional[str],
         budget_tokens: int,
-        agent_id: Optional[str],
+        use_native: bool,
     ) -> Dict[str, Any]:
-        import anthropic as _anthropic
+        from backend.services.model_provider import PROVIDERS
 
-        client = _anthropic.AsyncAnthropic(api_key=config.api_key)
-        model  = config.default_model
-
-        system     = context or "You are a careful, thorough reasoning assistant."
-        max_tokens = max(budget_tokens + 2000, getattr(config, "max_tokens", None) or 8000)
-
-        # NOTE: temperature must be omitted (or set to 1) for extended thinking.
-        response = await client.messages.create(
-            model=model,
-            max_tokens=max_tokens,
-            system=system,
-            thinking={"type": "enabled", "budget_tokens": budget_tokens},
-            messages=[{"role": "user", "content": problem}],
-        )
-
-        thinking_text = ""
-        conclusion    = ""
-        for block in response.content:
-            if block.type == "thinking":
-                thinking_text += block.thinking
-            elif block.type == "text":
-                conclusion += block.text
-
-        tokens = 0
-        if response.usage:
-            tokens = (response.usage.input_tokens or 0) + (response.usage.output_tokens or 0)
-
-        return {
-            "thinking_text": thinking_text,
-            "conclusion":    conclusion,
-            "confidence":    self._estimate_confidence(thinking_text, conclusion),
-            "provider_path": "anthropic_native",
-            "model_used":    model,
-            "tokens_used":   tokens,
-        }
-
-    # ── Private: structured CoT prompt (any OpenAI-compatible provider) ────────
-
-    async def _run_cot_prompt(
-        self,
-        config,
-        problem: str,
-        context: Optional[str],
-        agent_id: Optional[str],
-    ) -> Dict[str, Any]:
-        from backend.services.model_provider import ModelService
-
-        provider_class = ModelService._get_provider_class(config.provider)
-        if provider_class is None:
+        provider_cls = PROVIDERS.get(config.provider)
+        if provider_cls is None:
             raise ValueError(f"No provider class for {config.provider}")
 
-        provider = provider_class(config)
-        system   = (context or "You are a careful reasoning assistant.") + COT_SYSTEM_ADDENDUM
+        provider = provider_cls(config)
+        max_tokens = max(4096, min(int(budget_tokens) + 2000, 32000))
 
+        if use_native:
+            system = context or "You are a careful, thorough reasoning assistant."
+            result = await provider.generate(
+                system_prompt=system,
+                user_message=problem,
+                max_tokens=max_tokens,
+                thinking_effort=TASK_EFFORT["deep_think"],
+                agentium_id=agent_id or "system",
+            )
+            thinking_text = result.get("thinking_text") or ""
+            conclusion = result.get("content") or ""
+            from backend.models.entities.user_config import ProviderType
+
+            is_anthropic = getattr(config.provider, "value", config.provider) == ProviderType.ANTHROPIC.value
+            return {
+                "thinking_text": thinking_text,
+                "conclusion":    conclusion,
+                "confidence":    self._estimate_confidence(thinking_text, conclusion),
+                "provider_path": "anthropic_native" if is_anthropic else "provider_reasoning",
+                "model_used":    result.get("model") or config.default_model,
+                "tokens_used":   result.get("tokens_used", 0),
+            }
+
+        system = (
+            (context or "You are a careful reasoning assistant.")
+            + COT_SYSTEM_ADDENDUM
+        )
         result = await provider.generate(
             system_prompt=system,
             user_message=problem,
-            max_tokens=getattr(config, "max_tokens", None) or 4096,
-            temperature=0.3,            # lower temp → more consistent reasoning
+            max_tokens=max_tokens,
+            temperature=0.3,
+            thinking_effort="none",
             agentium_id=agent_id or "system",
         )
-
-        raw          = result.get("content", "")
+        raw = result.get("content", "")
         thinking_txt = self._extract_thinking_xml(raw)
-        conclusion   = self._strip_thinking_xml(raw).strip()
+        conclusion = self._strip_thinking_xml(raw).strip()
 
         return {
             "thinking_text": thinking_txt,
             "conclusion":    conclusion,
             "confidence":    self._estimate_confidence(thinking_txt, conclusion),
             "provider_path": "cot_prompt",
-            "model_used":    result.get("model", str(config.default_model)),
+            "model_used":    result.get("model") or config.default_model,
             "tokens_used":   result.get("tokens_used", 0),
         }
 
