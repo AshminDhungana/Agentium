@@ -164,3 +164,119 @@ def test_max_tokens_floor_for_reasoning(mock_client):
     ))
     kwargs = mock_client.chat.completions.create.call_args.kwargs
     assert kwargs["max_tokens"] >= 4096
+
+
+def test_anthropic_generate_skips_thinking_block_for_content(mock_client):
+    mock_client.messages.create = AsyncMock(return_value=SimpleNamespace(
+        stop_reason="end_turn",
+        content=[
+            SimpleNamespace(type="thinking", thinking="secret"),
+            SimpleNamespace(type="text", text="answer"),
+        ],
+        usage=SimpleNamespace(input_tokens=10, output_tokens=20),
+        model="claude-opus-4-8",
+    ))
+    provider = mp.AnthropicProvider(_ThinkConfig("ANTHROPIC", "claude-opus-4-8", "high"))
+    result = asyncio.run(provider.generate("sys", "hi"))
+    assert result["content"] == "answer"
+    assert result["thinking_text"] == "secret"
+
+
+def test_anthropic_generate_with_tools_preserves_thinking_blocks_in_history(mock_client):
+    thinking_block = SimpleNamespace(type="thinking", thinking="plan")
+    tool_block = SimpleNamespace(type="tool_use", id="tu1", name="lookup", input={"q": "x"})
+    mock_client.messages.create = AsyncMock(side_effect=[
+        SimpleNamespace(
+            stop_reason="tool_use",
+            content=[thinking_block, tool_block],
+            usage=SimpleNamespace(input_tokens=10, output_tokens=5),
+            model="claude-opus-4-8",
+        ),
+        SimpleNamespace(
+            stop_reason="end_turn",
+            content=[SimpleNamespace(type="text", text="done")],
+            usage=SimpleNamespace(input_tokens=8, output_tokens=4),
+            model="claude-opus-4-8",
+        ),
+    ])
+    provider = mp.AnthropicProvider(_ThinkConfig("ANTHROPIC", "claude-opus-4-8", "high"))
+    result = asyncio.run(provider.generate_with_tools(
+        system_prompt="sys",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[{"name": "lookup", "input_schema": {}}],
+        tool_executor=AsyncMock(return_value="ok"),
+        max_iterations=2,
+        agentium_id="test",
+    ))
+    assert result["content"] == "done"
+    assert result["thinking_text"] == "plan"
+    second_messages = mock_client.messages.create.call_args_list[1].kwargs["messages"]
+    assistant_turn = next(m for m in second_messages if m.get("role") == "assistant")
+    assert thinking_block in assistant_turn["content"]
+    assert tool_block in assistant_turn["content"]
+
+
+def test_local_fallback_receives_thinking_plan(mock_client, monkeypatch):
+    provider = mp.LocalProvider(_ThinkConfig("LOCAL", "deepseek-r1", "high"))
+    captured = {}
+
+    async def fake_fallback(system_prompt, user_message, kwargs, plan):
+        captured["plan"] = plan
+        captured["kwargs"] = kwargs
+        return {"content": "fallback", "tokens_used": 1, "model": "deepseek-r1"}
+
+    monkeypatch.setattr(provider, "_fallback_local_generate", fake_fallback)
+    mock_client.chat.completions.create = AsyncMock(side_effect=RuntimeError("offline"))
+    result = asyncio.run(provider.generate("sys", "hi"))
+    assert result["content"] == "fallback"
+    assert captured["plan"].active is True
+    assert captured["plan"].kwargs["extra_body"]["reasoning_effort"] == "high"
+
+
+def test_local_raw_fallback_sets_think_true(monkeypatch):
+    import aiohttp
+
+    captured = {}
+
+    class FakeResponse:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def json(self):
+            return {"response": "ok", "eval_count": 5, "prompt_eval_count": 3}
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, json=None):
+            captured["json"] = json
+            return FakeResponse()
+
+    monkeypatch.setattr(aiohttp, "ClientSession", FakeSession)
+    provider = mp.LocalProvider(_ThinkConfig("LOCAL", "deepseek-r1", "high"))
+    plan = provider._resolve_thinking_plan()
+    result = asyncio.run(provider._fallback_local_generate("sys", "hi", {}, plan))
+    assert result["content"] == "ok"
+    assert captured["json"]["think"] is True
+
+
+def test_openai_generate_returns_reasoning_content(mock_client):
+    mock_client.chat.completions.create = AsyncMock(return_value=SimpleNamespace(
+        choices=[SimpleNamespace(
+            message=SimpleNamespace(content="answer", reasoning_content="because", tool_calls=None),
+            finish_reason="stop",
+        )],
+        usage=SimpleNamespace(prompt_tokens=10, completion_tokens=20),
+        model="gpt-6.3-astra",
+    ))
+    provider = mp.OpenAICompatibleProvider(_ThinkConfig("OPENAI", "gpt-6.3-astra", "high"))
+    result = asyncio.run(provider.generate("sys", "hi"))
+    assert result["content"] == "answer"
+    assert result["thinking_text"] == "because"

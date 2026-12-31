@@ -893,6 +893,35 @@ def is_thinking_config(config) -> bool:
     """True when the config's effective plan has native reasoning active."""
     return _resolve_thinking_plan_from_config(config).active
 
+
+def _anthropic_text_blocks(content) -> str:
+    """Join text blocks from an Anthropic content list, skipping thinking blocks."""
+    parts = [
+        getattr(b, "text", "") for b in (content or [])
+        if getattr(b, "type", None) == "text" or hasattr(b, "text")
+    ]
+    return "".join(p for p in parts if isinstance(p, str) and p)
+
+
+def _anthropic_thinking_blocks(content) -> str:
+    """Join thinking blocks from an Anthropic content list."""
+    parts = [
+        getattr(b, "thinking", "") for b in (content or [])
+        if getattr(b, "type", None) == "thinking"
+    ]
+    return "".join(p for p in parts if isinstance(p, str) and p)
+
+
+def _reasoning_content_from_message(msg) -> str:
+    """Extract provider reasoning content from an OpenAI-compatible message."""
+    value = getattr(msg, "reasoning_content", None)
+    if value is None:
+        extra = getattr(msg, "model_extra", None)
+        if isinstance(extra, dict):
+            value = extra.get("reasoning_content")
+    return value if isinstance(value, str) else ""
+
+
 class OpenAICompatibleProvider(BaseModelProvider):
     """
     Universal provider for ANY OpenAI-compatible API.
@@ -942,7 +971,9 @@ class OpenAICompatibleProvider(BaseModelProvider):
             await _record_provider_headers(self.config)
 
             latency = int((time.time() - start_time) * 1000)
-            content = response.choices[0].message.content
+            msg = response.choices[0].message
+            content = msg.content or ""
+            thinking_text = _reasoning_content_from_message(msg)
             actual_model      = response.model or kwargs.get('model', self.config.default_model)
             prompt_tokens     = response.usage.prompt_tokens     if response.usage else 0
             completion_tokens = response.usage.completion_tokens if response.usage else 0
@@ -959,6 +990,7 @@ class OpenAICompatibleProvider(BaseModelProvider):
 
             return {
                 "content":           content,
+                "thinking_text":     thinking_text,
                 "tokens_used":       prompt_tokens + completion_tokens,
                 "prompt_tokens":     prompt_tokens,
                 "completion_tokens": completion_tokens,
@@ -1540,7 +1572,8 @@ class AnthropicProvider(BaseModelProvider):
             await _record_provider_headers(self.config)
 
             latency = int((time.time() - start_time) * 1000)
-            content = response.content[0].text if response.content else ""
+            content = _anthropic_text_blocks(response.content)
+            thinking_text = _anthropic_thinking_blocks(response.content)
             actual_model      = response.model or kwargs.get('model', self.config.default_model)
             prompt_tokens     = response.usage.input_tokens  if response.usage else 0
             completion_tokens = response.usage.output_tokens if response.usage else 0
@@ -1557,6 +1590,7 @@ class AnthropicProvider(BaseModelProvider):
 
             return {
                 "content":           content,
+                "thinking_text":     thinking_text,
                 "tokens_used":       prompt_tokens + completion_tokens,
                 "prompt_tokens":     prompt_tokens,
                 "completion_tokens": completion_tokens,
@@ -1692,6 +1726,7 @@ class AnthropicProvider(BaseModelProvider):
         total_prompt_tokens = 0
         total_completion_tokens = 0
         content = ""
+        thinking_text = ""
         start_time = time.time()
         maxc = getattr(self.config, "max_concurrent_requests", 10) or 10
         await provider_rate_limiter.acquire_concurrency(self.config.id, maxc)
@@ -1776,6 +1811,8 @@ class AnthropicProvider(BaseModelProvider):
                                 if delta is not None and getattr(delta, "text", None):
                                     content += delta.text
                                     await on_delta(delta.text)
+                                if delta is not None and getattr(delta, "thinking", None):
+                                    thinking_text += delta.thinking
                             elif ctype == "message_delta":
                                 usage = getattr(chunk, "usage", None)
                                 if usage is not None:
@@ -1806,12 +1843,13 @@ class AnthropicProvider(BaseModelProvider):
                 # Anthropic requires the raw content block list in the
                 # assistant turn -- not a plain string.
                 conversation.append({"role": "assistant", "content": response.content})
+                turn_thinking = _anthropic_thinking_blocks(response.content)
+                if turn_thinking:
+                    thinking_text = turn_thinking
 
                 if response.stop_reason == "end_turn":
-                    # Extract plain text from content blocks
-                    content = next(
-                        (b.text for b in response.content if hasattr(b, "text")), ""
-                    )
+                    # Extract plain text from content blocks (skip thinking blocks)
+                    content = _anthropic_text_blocks(response.content)
                     # If on_delta is provided, stream the final text turn
                     if on_delta is not None and content:
                         await on_delta(content)
@@ -1876,9 +1914,7 @@ class AnthropicProvider(BaseModelProvider):
                         logger.warning(f"Uncertainty detection/clarification failed (fail-open): {e}")
                 else:
                     # Unexpected stop_reason -- return whatever text is available
-                    content = next(
-                        (b.text for b in response.content if hasattr(b, "text")), ""
-                    )
+                    content = _anthropic_text_blocks(response.content)
                     break
             else:
                 content = ""  # max_iterations exhausted
@@ -1913,6 +1949,7 @@ class AnthropicProvider(BaseModelProvider):
 
         return {
             "content":           content,
+            "thinking_text":     thinking_text,
             "tokens_used":       total_tokens,
             "prompt_tokens":     total_prompt_tokens,
             "completion_tokens": total_completion_tokens,
@@ -1965,34 +2002,43 @@ class LocalProvider(OpenAICompatibleProvider):
             await _record_provider_headers(self.config)
 
             latency = int((time.time() - start_time) * 1000)
+            msg = response.choices[0].message
+            content = msg.content or ""
 
             return {
-                "content": response.choices[0].message.content,
-                "tokens_used": response.usage.total_tokens if response.usage else len(combined_prompt.split()) + len(response.choices[0].message.content.split()),
+                "content": content,
+                "thinking_text": _reasoning_content_from_message(msg),
+                "tokens_used": response.usage.total_tokens if response.usage else len(combined_prompt.split()) + len(content.split()),
                 "latency_ms": latency,
                 "model": response.model or self.config.default_model
             }
         except Exception as e:
-            return await self._fallback_local_generate(system_prompt, user_message, kwargs)
+            return await self._fallback_local_generate(system_prompt, user_message, kwargs, plan)
         finally:
             await provider_rate_limiter.release_concurrency(self.config.id)
 
-    async def _fallback_local_generate(self, system_prompt, user_message, kwargs):
+    async def _fallback_local_generate(self, system_prompt, user_message, kwargs, plan=None):
         """Fallback for raw HTTP local servers."""
         import aiohttp
 
+        if plan is None:
+            plan = self._resolve_thinking_plan()
         url = f"{self.base_url}/generate" if self.base_url else settings.OLLAMA_BASE_URL.replace("/v1", "/api/generate")
 
+        payload = {
+            "model": self.config.default_model,
+            "prompt": f"{system_prompt}\n\nUser: {user_message}\nAssistant:",
+            "stream": False,
+            "options": {
+                "temperature": kwargs.get('temperature', self.config.temperature),
+                "num_predict": kwargs.get('max_tokens', self.config.max_tokens)
+            }
+        }
+        if plan.active:
+            payload["think"] = True
+
         async with aiohttp.ClientSession() as session:
-            async with session.post(url, json={
-                "model": self.config.default_model,
-                "prompt": f"{system_prompt}\n\nUser: {user_message}\nAssistant:",
-                "stream": False,
-                "options": {
-                    "temperature": kwargs.get('temperature', self.config.temperature),
-                    "num_predict": kwargs.get('max_tokens', self.config.max_tokens)
-                }
-            }) as response:
+            async with session.post(url, json=payload) as response:
                 data = await response.json()
                 return {
                     "content": data.get('response', ''),
