@@ -90,26 +90,30 @@ jobs:
           echo "suffix=${SUFFIX}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Backend image (per-platform)
-        id: build
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile.privileged
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/backend:${{ github.sha }}-${{ steps.platform_suffix.outputs.suffix }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          platforms: ${{ matrix.platform }}
-          build-args: |
-            PYTHON_BASE=${{ steps.digests.outputs.python_base }}
-
-      - name: Export digest
-        if: github.event_name != 'pull_request'
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/backend:${{ github.sha }}-${{ steps.platform_suffix.outputs.suffix }}
+          LABELS: ${{ steps.meta.outputs.labels }}
+          PLATFORM: ${{ matrix.platform }}
+          PYTHON_BASE: ${{ steps.digests.outputs.python_base }}
+          PUSH_IMAGE: ${{ github.event_name != 'pull_request' }}
         run: |
-          mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "/tmp/digests/${digest#sha256:}"
+          args=(
+            --platform "$PLATFORM"
+            --file ./backend/Dockerfile.privileged
+            --tag "$IMAGE"
+            --cache-from type=gha
+            --cache-to type=gha,mode=max
+            --build-arg "PYTHON_BASE=$PYTHON_BASE"
+          )
+          while IFS= read -r label; do
+            if [ -n "$label" ]; then
+              args+=(--label "$label")
+            fi
+          done <<< "$LABELS"
+          if [ "$PUSH_IMAGE" = "true" ]; then
+            args+=(--push)
+          fi
+          bash ./scripts/retry-ghcr-push.sh docker buildx build "${args[@]}" ./backend
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Merge Backend Multi-Platform Manifests
@@ -125,6 +129,9 @@ jobs:
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Lowercase image prefix
         id: lowercase
@@ -154,23 +161,24 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
 
       - name: Create and push manifest
+        env:
+          IMAGE_PREFIX_LOWER: ${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          # Pull the per-platform images
-          AMD64_IMAGE="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/backend:${{ github.sha }}-linux-amd64"
-          ARM64_IMAGE="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/backend:${{ github.sha }}-linux-arm64"
+          AMD64_IMAGE="${REGISTRY}/${IMAGE_PREFIX_LOWER}/backend:${GITHUB_SHA}-linux-amd64"
+          ARM64_IMAGE="${REGISTRY}/${IMAGE_PREFIX_LOWER}/backend:${GITHUB_SHA}-linux-arm64"
 
-          # Build tag arguments from metadata output (convert each tag to -t flag)
-          TAG_ARGS=""
+          args=(-t "${REGISTRY}/${IMAGE_PREFIX_LOWER}/backend:${GITHUB_SHA}")
           while IFS= read -r tag; do
-            [ -n "$tag" ] && TAG_ARGS="$TAG_ARGS -t $tag"
-          done <<< "${{ steps.meta.outputs.tags }}"
+            if [ -n "$tag" ]; then
+              args+=(-t "$tag")
+            fi
+          done <<< "$TAGS"
 
-          # Create manifest list with all tags
-          docker buildx imagetools create \
-            -t ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/backend:${{ github.sha }} \
-            $TAG_ARGS \
-            ${AMD64_IMAGE} \
-            ${ARM64_IMAGE}
+          bash ./scripts/retry-ghcr-push.sh docker buildx imagetools create \
+            "${args[@]}" \
+            "$AMD64_IMAGE" \
+            "$ARM64_IMAGE"
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Build & Push Frontend Image (Multi-Platform)
@@ -255,21 +263,34 @@ jobs:
           echo "suffix=${SUFFIX}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Frontend image (per-platform)
-        id: build
-        uses: docker/build-push-action@v5
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/frontend:${{ github.sha }}-${{ steps.platform_suffix.outputs.suffix }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: |
-            VITE_API_URL=${{ vars.VITE_API_URL || 'http://localhost:8000' }}
-            NODE_BASE=${{ steps.digests.outputs.node_base }}
-            NGINX_BASE=${{ steps.digests.outputs.nginx_base }}
-          platforms: ${{ matrix.platform }}
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/frontend:${{ github.sha }}-${{ steps.platform_suffix.outputs.suffix }}
+          LABELS: ${{ steps.meta.outputs.labels }}
+          PLATFORM: ${{ matrix.platform }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'http://localhost:8000' }}
+          NODE_BASE: ${{ steps.digests.outputs.node_base }}
+          NGINX_BASE: ${{ steps.digests.outputs.nginx_base }}
+          PUSH_IMAGE: ${{ github.event_name != 'pull_request' }}
+        run: |
+          args=(
+            --platform "$PLATFORM"
+            --file ./frontend/Dockerfile
+            --tag "$IMAGE"
+            --cache-from type=gha
+            --cache-to type=gha,mode=max
+            --build-arg "VITE_API_URL=$VITE_API_URL"
+            --build-arg "NODE_BASE=$NODE_BASE"
+            --build-arg "NGINX_BASE=$NGINX_BASE"
+          )
+          while IFS= read -r label; do
+            if [ -n "$label" ]; then
+              args+=(--label "$label")
+            fi
+          done <<< "$LABELS"
+          if [ "$PUSH_IMAGE" = "true" ]; then
+            args+=(--push)
+          fi
+          bash ./scripts/retry-ghcr-push.sh docker buildx build "${args[@]}" ./frontend
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Merge Frontend Multi-Platform Manifests
@@ -285,6 +306,9 @@ jobs:
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Lowercase image prefix
         id: lowercase
@@ -314,23 +338,24 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
 
       - name: Create and push manifest
+        env:
+          IMAGE_PREFIX_LOWER: ${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          # Pull the per-platform images
-          AMD64_IMAGE="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/frontend:${{ github.sha }}-linux-amd64"
-          ARM64_IMAGE="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/frontend:${{ github.sha }}-linux-arm64"
+          AMD64_IMAGE="${REGISTRY}/${IMAGE_PREFIX_LOWER}/frontend:${GITHUB_SHA}-linux-amd64"
+          ARM64_IMAGE="${REGISTRY}/${IMAGE_PREFIX_LOWER}/frontend:${GITHUB_SHA}-linux-arm64"
 
-          # Build tag arguments from metadata output (convert each tag to -t flag)
-          TAG_ARGS=""
+          args=(-t "${REGISTRY}/${IMAGE_PREFIX_LOWER}/frontend:${GITHUB_SHA}")
           while IFS= read -r tag; do
-            [ -n "$tag" ] && TAG_ARGS="$TAG_ARGS -t $tag"
-          done <<< "${{ steps.meta.outputs.tags }}"
+            if [ -n "$tag" ]; then
+              args+=(-t "$tag")
+            fi
+          done <<< "$TAGS"
 
-          # Create manifest list with all tags
-          docker buildx imagetools create \
-            -t ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/frontend:${{ github.sha }} \
-            $TAG_ARGS \
-            ${AMD64_IMAGE} \
-            ${ARM64_IMAGE}
+          bash ./scripts/retry-ghcr-push.sh docker buildx imagetools create \
+            "${args[@]}" \
+            "$AMD64_IMAGE" \
+            "$ARM64_IMAGE"
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Build & Push WhatsApp Bridge Image (Multi-Platform)
@@ -409,19 +434,30 @@ jobs:
           echo "suffix=${SUFFIX}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push WhatsApp Bridge image (per-platform)
-        id: build
-        uses: docker/build-push-action@v5
-        with:
-          context: ./bridges/whatsapp
-          file: ./bridges/whatsapp/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/whatsapp-bridge:${{ github.sha }}-${{ steps.platform_suffix.outputs.suffix }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: |
-            NODE_BASE=${{ steps.digests.outputs.node_base }}
-          platforms: ${{ matrix.platform }}
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/whatsapp-bridge:${{ github.sha }}-${{ steps.platform_suffix.outputs.suffix }}
+          LABELS: ${{ steps.meta.outputs.labels }}
+          PLATFORM: ${{ matrix.platform }}
+          NODE_BASE: ${{ steps.digests.outputs.node_base }}
+          PUSH_IMAGE: ${{ github.event_name != 'pull_request' }}
+        run: |
+          args=(
+            --platform "$PLATFORM"
+            --file ./bridges/whatsapp/Dockerfile
+            --tag "$IMAGE"
+            --cache-from type=gha
+            --cache-to type=gha,mode=max
+            --build-arg "NODE_BASE=$NODE_BASE"
+          )
+          while IFS= read -r label; do
+            if [ -n "$label" ]; then
+              args+=(--label "$label")
+            fi
+          done <<< "$LABELS"
+          if [ "$PUSH_IMAGE" = "true" ]; then
+            args+=(--push)
+          fi
+          bash ./scripts/retry-ghcr-push.sh docker buildx build "${args[@]}" ./bridges/whatsapp
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Merge WhatsApp Bridge Multi-Platform Manifests
@@ -437,6 +473,9 @@ jobs:
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Lowercase image prefix
         id: lowercase
@@ -466,20 +505,24 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
 
       - name: Create and push manifest
+        env:
+          IMAGE_PREFIX_LOWER: ${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          AMD64_IMAGE="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/whatsapp-bridge:${{ github.sha }}-linux-amd64"
-          ARM64_IMAGE="${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/whatsapp-bridge:${{ github.sha }}-linux-arm64"
+          AMD64_IMAGE="${REGISTRY}/${IMAGE_PREFIX_LOWER}/whatsapp-bridge:${GITHUB_SHA}-linux-amd64"
+          ARM64_IMAGE="${REGISTRY}/${IMAGE_PREFIX_LOWER}/whatsapp-bridge:${GITHUB_SHA}-linux-arm64"
 
-          TAG_ARGS=""
+          args=(-t "${REGISTRY}/${IMAGE_PREFIX_LOWER}/whatsapp-bridge:${GITHUB_SHA}")
           while IFS= read -r tag; do
-            [ -n "$tag" ] && TAG_ARGS="$TAG_ARGS -t $tag"
-          done <<< "${{ steps.meta.outputs.tags }}"
+            if [ -n "$tag" ]; then
+              args+=(-t "$tag")
+            fi
+          done <<< "$TAGS"
 
-          docker buildx imagetools create \
-            -t ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.IMAGE_PREFIX_LOWER }}/whatsapp-bridge:${{ github.sha }} \
-            $TAG_ARGS \
-            ${AMD64_IMAGE} \
-            ${ARM64_IMAGE}
+          bash ./scripts/retry-ghcr-push.sh docker buildx imagetools create \
+            "${args[@]}" \
+            "$AMD64_IMAGE" \
+            "$ARM64_IMAGE"
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Security Scan with Trivy
