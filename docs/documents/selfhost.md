@@ -143,9 +143,9 @@ Navigate to the **Models Page** (`/models`) in the sidebar to configure your LLM
 
 ### Option 1: Cloud Model Providers
 Select your provider and paste your API key:
-- **OpenAI:** GPT-4o, GPT-4o-mini, o1, o3-mini.
-- **Anthropic:** Claude 3.5 Sonnet, Claude 3.5 Haiku, Claude 3 Opus.
-- **Groq:** Llama 3.3 70B (recommended for near-instant execution speed).
+- **OpenAI:** GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna.
+- **Anthropic:** Claude Opus 5.6, Claude Sonnet 5.6, Claude Fable 5.2, Claude Haiku 5.5.
+- **Groq:** OpenAI GPT-OSS 120B / 20B, Qwen 3.8 27B (recommended for near-instant execution speed).
 - **Google GenAI:** Gemini 2.0 Flash, Gemini 1.5 Pro.
 
 Click **Save & Test Connection**. The system tests model liveness and automatically assigns the provider to your Head of Council and Task Agents.

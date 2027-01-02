@@ -792,11 +792,11 @@ graph TD
 Agentium features a multi-provider model routing layer managed by `ApiManager` in [api_manager.py](file:///e:/Ongoing%20Projects/Agentium/backend/services/api_manager.py):
 
 - **Supported Model Providers:**
-  - **OpenAI:** GPT-4o, GPT-4o-mini, o1, o3-mini.
-  - **Anthropic:** Claude 3.5 Sonnet, Claude 3.5 Haiku, Claude 3 Opus.
-  - **Groq:** Llama-3.3-70b-versatile, Mixtral-8x7b (ultra-low latency execution).
-  - **Google GenAI:** Gemini 2.0 Flash, Gemini 1.5 Pro.
-  - **Ollama:** Completely local and air-gapped models (DeepSeek-R1, Llama-3, Qwen-2.5).
+  - **OpenAI:** GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna.
+  - **Anthropic:** Claude Opus 5.6, Claude Sonnet 5.6, Claude Fable 5.2, Claude Haiku 5.5.
+  - **Groq:** OpenAI GPT-OSS 120B / 20B, Qwen 3.8 27B (ultra-low latency execution).
+  - **Google Gemini:** Gemini 4 Carbon, Gemini 3.8 Flash, Gemini Helium, Gemini 3.5 Flash-Lite.
+  - **Ollama:** Completely local and air-gapped models (DeepSeek-R1, Llama 3.3, Qwen 3, Mistral).
   - **OpenAI-Compatible:** Any third-party endpoint (vLLM, LMStudio, Together, OpenRouter).
 - **Resilience & Key Failover:**
   - Configured in [api_key_manager.py](file:///e:/Ongoing%20Projects/Agentium/backend/services/api_key_manager.py).

@@ -37,6 +37,41 @@ class ContextWindowManager:
     # conservative large window; reincarnation then triggers only for genuinely
     # long conversations rather than on the first message.
     MODEL_LIMITS = {
+        # OpenAI GPT-6 (1.05M)
+        "gpt-6.3-astra": 1050000,
+        "gpt-6.2-sol": 1050000,
+        "gpt-6.1-terra": 1050000,
+        "gpt-6-luna": 1050000,
+        # Anthropic Claude 5.x (1M)
+        "claude-opus-5-6": 1000000,
+        "claude-sonnet-5-6": 1000000,
+        "claude-fable-5-2": 1000000,
+        "claude-haiku-5-5": 1000000,
+        # Google Gemini (1M)
+        "gemini-4-carbon": 1048576,
+        "gemini-helium": 1048576,
+        "gemini-3.8-flash": 1048576,
+        "gemini-3.5-flash-lite": 1048576,
+        # Groq
+        "openai/gpt-oss-120b": 131072,
+        "openai/gpt-oss-20b": 131072,
+        "qwen/qwen3.8-27b": 131072,
+        # DeepSeek V4 (1M)
+        "deepseek-v4-pro": 1000000,
+        "deepseek-flash": 1000000,
+        # Moonshot Kimi K3 (1M)
+        "kimi-k3.1-pro": 1000000,
+        "kimi-k3": 1000000,
+        "kimi-k3.2-flash": 1000000,
+        # Cohere
+        "command-a-03-2025": 256000,
+        "command-a-plus-05-2026": 128000,
+        # Qwen & Zhipu GLM (1M)
+        "qwen3.8-max": 1000000,
+        "qwen3.8-flash": 1000000,
+        "glm-5.4": 1000000,
+        "glm-5.3": 1000000,
+        # Legacy (retained for existing configs)
         "gpt-4": 8192,
         "gpt-4-turbo": 128000,
         "gpt-4o": 128000,

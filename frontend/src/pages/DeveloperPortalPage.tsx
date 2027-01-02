@@ -577,7 +577,7 @@ def verify_signature(secret: str, body: bytes, signature: str) -> bool:
                         <input
                           type="text"
                           className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-[#2a3347] bg-white dark:bg-[#161b27] text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors"
-                          placeholder="e.g. Production GPT-4o"
+                          placeholder="e.g. Production GPT-6.2 Sol"
                           value={formData.config_name}
                           onChange={e => setFormData(prev => ({ ...prev, config_name: e.target.value }))}
                           required
@@ -591,7 +591,7 @@ def verify_signature(secret: str, body: bytes, signature: str) -> bool:
                         <input
                           type="text"
                           className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-[#2a3347] bg-white dark:bg-[#161b27] text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors"
-                          placeholder="e.g. gpt-4o, claude-sonnet-4-20250514"
+                          placeholder="e.g. gpt-6.2-sol, claude-sonnet-5-6"
                           value={formData.model_name}
                           onChange={e => setFormData(prev => ({ ...prev, model_name: e.target.value }))}
                           required

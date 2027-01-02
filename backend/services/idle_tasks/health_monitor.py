@@ -498,7 +498,7 @@ Provide:
 2. Recommended preemptive actions
 3. Confidence score (0-1)"""
 
-                response = await llm_client.complete(prompt, model='gpt-4o-mini')
+                response = await llm_client.complete(prompt, model='gpt-6-luna')
                 predictions = _parse_predictions(response)
 
                 token_optimizer.record_api_usage('idle_predictive_health', 2000, 0.02)

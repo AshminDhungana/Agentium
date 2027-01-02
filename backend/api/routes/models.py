@@ -450,8 +450,8 @@ async def list_providers():
             "display_name": "OpenAI",
             "requires_base_url": False,
             "default_base_url": "https://api.openai.com/v1",
-            "description": "GPT-5.6 Sol, Terra, and Luna frontier models",
-            "popular_models": ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"]
+            "description": "GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, and GPT-6 Luna frontier models",
+            "popular_models": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
         },
         {
             "provider": ProviderType.ANTHROPIC,
@@ -459,8 +459,8 @@ async def list_providers():
             "display_name": "Anthropic Claude",
             "requires_base_url": False,
             "default_base_url": "https://api.anthropic.com/v1",
-            "description": "Claude Opus 4.8, Sonnet 5, Fable 5, Haiku 4.5 - excellent reasoning and coding",
-            "popular_models": ["claude-opus-4-8", "claude-sonnet-5", "claude-fable-5", "claude-haiku-4-5"]
+            "description": "Claude Opus 5.6, Sonnet 5.6, Fable 5.2, and Haiku 5.5 - adaptive thinking & 1M context",
+            "popular_models": ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5"]
         },
         {
             "provider": ProviderType.GEMINI,
@@ -468,8 +468,8 @@ async def list_providers():
             "display_name": "Google Gemini",
             "requires_base_url": False,
             "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-            "description": "Google's multimodal models (Gemini 3.5 Pro, 3.5 Flash)",
-            "popular_models": ["gemini-3.5-pro", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+            "description": "Google's multimodal models (Gemini 4 Carbon, 3.8 Flash, Helium, 3.5 Flash-Lite)",
+            "popular_models": ["gemini-4-carbon", "gemini-3.8-flash", "gemini-helium", "gemini-3.5-flash-lite"]
         },
         {
             "provider": ProviderType.GROQ,
@@ -477,8 +477,8 @@ async def list_providers():
             "display_name": "Groq",
             "requires_base_url": False,
             "default_base_url": "https://api.groq.com/openai/v1",
-            "description": "Ultra-fast inference with Llama 4 and DeepSeek R1",
-            "popular_models": ["llama-4-scout-17b-16e-instruct", "llama-4-maverick-17b-128e-instruct", "deepseek-r1-distill-llama-70b"]
+            "description": "Ultra-fast inference with GPT-OSS and Qwen 3.8",
+            "popular_models": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
         },
         {
             "provider": ProviderType.MISTRAL,
@@ -486,8 +486,8 @@ async def list_providers():
             "display_name": "Mistral AI",
             "requires_base_url": False,
             "default_base_url": "https://api.mistral.ai/v1",
-            "description": "European AI with Mistral Medium 3.5, Small 4, and Codestral",
-            "popular_models": ["mistral-medium-latest", "mistral-small-latest", "codestral-latest"]
+            "description": "European AI with Mistral Large 4, Mistral 5 Flash, Small 4, and Codestral",
+            "popular_models": ["mistral-large-latest", "mistral-5-flash", "mistral-small-latest", "codestral-latest"]
         },
         {
             "provider": ProviderType.TOGETHER,
@@ -495,8 +495,8 @@ async def list_providers():
             "display_name": "Together AI",
             "requires_base_url": False,
             "default_base_url": "https://api.together.xyz/v1",
-            "description": "100+ open-source models (Qwen3.7, DeepSeek V4, Llama 3.3)",
-            "popular_models": ["Qwen/Qwen3.7-Max", "deepseek-ai/DeepSeek-V4-Pro", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]
+            "description": "100+ open-source models (DeepSeek V4.1 Flash, Qwen3.8, Llama 3.3)",
+            "popular_models": ["deepseek-ai/DeepSeek-V4.1-Flash", "Qwen/Qwen3.8-27B", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]
         },
         {
             "provider": ProviderType.COHERE,
@@ -504,8 +504,8 @@ async def list_providers():
             "display_name": "Cohere",
             "requires_base_url": False,
             "default_base_url": "https://api.cohere.ai/v1",
-            "description": "Command A+, A, and A Reasoning models",
-            "popular_models": ["command-a-plus-05-2026", "command-a-03-2025", "command-a-reasoning-08-2025"]
+            "description": "Command A+ and Command A enterprise models",
+            "popular_models": ["command-a-plus-05-2026", "command-a-03-2025"]
         },
         {
             "provider": ProviderType.MOONSHOT,
@@ -513,8 +513,8 @@ async def list_providers():
             "display_name": "Moonshot (Kimi)",
             "requires_base_url": False,
             "default_base_url": "https://api.moonshot.cn/v1",
-            "description": "Kimi - Long context (200K+ tokens), Chinese/English",
-            "popular_models": ["kimi-k2", "moonshot-v1-32k", "moonshot-v1-128k"]
+            "description": "Kimi K3 series - 1M token context, Chinese/English",
+            "popular_models": ["kimi-k3.1-pro", "kimi-k3", "kimi-k3.2-flash"]
         },
         {
             "provider": ProviderType.DEEPSEEK,
@@ -522,8 +522,8 @@ async def list_providers():
             "display_name": "DeepSeek",
             "requires_base_url": False,
             "default_base_url": "https://api.deepseek.com/v1",
-            "description": "DeepSeek Chat and Reasoner models",
-            "popular_models": ["deepseek-chat", "deepseek-reasoner"]
+            "description": "DeepSeek V4 Pro and DeepSeek Flash (1M context)",
+            "popular_models": ["deepseek-v4-pro", "deepseek-flash"]
         },
         {
             "provider": ProviderType.AZURE_OPENAI,
@@ -532,7 +532,7 @@ async def list_providers():
             "requires_base_url": True,
             "default_base_url": "https://{resource}.openai.azure.com",
             "description": "Enterprise OpenAI through Azure (requires Endpoint URL)",
-            "popular_models": ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"]
+            "popular_models": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
         },
         {
             "provider": ProviderType.LOCAL,
@@ -541,7 +541,7 @@ async def list_providers():
             "requires_base_url": False,
             "default_base_url": settings.OLLAMA_BASE_URL,
             "description": "Run models locally with Ollama or LM Studio",
-            "popular_models": ["llama3.3", "qwen2.5", "gemma2", "mistral"]
+            "popular_models": ["deepseek-r1", "llama3.3", "qwen3", "mistral"]
         },
 
         # Video Generation Providers

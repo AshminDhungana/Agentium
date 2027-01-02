@@ -346,7 +346,7 @@ describe('12.7.2 — Create/edit/delete experiments works', () => {
     await user.click(newBtn);
 
     expect(screen.getByRole('heading', { name: 'New Experiment' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/gpt-4o vs claude/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/gpt-6\.2 sol vs claude sonnet 5\.6/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/exact prompt/i)).toBeInTheDocument();
     expect(screen.getByText(/models to compare/i)).toBeInTheDocument();
     expect(screen.getByText(/iterations per model/i)).toBeInTheDocument();

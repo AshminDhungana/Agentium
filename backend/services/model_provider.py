@@ -269,21 +269,136 @@ def _get_cached_sdk_client(
     return client
 
 # ---------------
+# Deprecated / retired model ID mapping
+# Maps retired or superseded model IDs to their current stable equivalents so
+# existing configs and saved user settings continue working cleanly.
+# ---------------
+
+DEPRECATED_MODEL_MAP: Dict[str, str] = {
+    # OpenAI (GPT-4o / 4.1 retiring Jan 14, 2027; TTS retiring Jan 6, 2027; 5.x retiring Apr 1, 2027)
+    "gpt-3.5-turbo":                  "gpt-6-luna",
+    "gpt-3.5-turbo-instruct":         "gpt-6-luna",
+    "gpt-4":                          "gpt-6.2-sol",
+    "gpt-4-32k":                      "gpt-6.2-sol",
+    "gpt-4-turbo":                    "gpt-6.2-sol",
+    "gpt-4-turbo-preview":            "gpt-6.2-sol",
+    "gpt-4-turbo-2024-04-09":         "gpt-6.2-sol",
+    "gpt-4o":                         "gpt-6.2-sol",
+    "gpt-4o-2024-11-20":              "gpt-6.2-sol",
+    "gpt-4o-2024-08-06":              "gpt-6.2-sol",
+    "gpt-4o-mini":                    "gpt-6-luna",
+    "gpt-4o-mini-2024-07-18":         "gpt-6-luna",
+    "gpt-4.1":                        "gpt-6.2-sol",
+    "gpt-4.1-mini":                   "gpt-6.1-terra",
+    "gpt-4.1-nano":                   "gpt-6-luna",
+    "o1":                             "gpt-6.3-astra",
+    "o1-preview":                     "gpt-6.3-astra",
+    "o1-mini":                        "gpt-6.1-terra",
+    "o3-mini":                        "gpt-6.1-terra",
+    "o4-mini":                        "gpt-6.1-terra",
+    "gpt-5.1":                        "gpt-6.2-sol",
+    "gpt-5.3-codex":                  "gpt-6.3-astra",
+    "gpt-5.4":                        "gpt-6.2-sol",
+    "gpt-5.4-mini":                   "gpt-6.1-terra",
+    "gpt-5.4-nano":                   "gpt-6-luna",
+    "gpt-5.5":                        "gpt-6.2-sol",
+    "gpt-5.5-pro":                    "gpt-6.3-astra",
+    "tts-1":                          "gpt-realtime-2.1-mini",
+    "tts-1-hd":                       "gpt-realtime-2.1-mini",
+    "gpt-4o-mini-tts":                "gpt-realtime-2.1-mini",
+
+    # Anthropic (Opus 4.5 retiring Jan 22, 2027; Sonnet 4.5 retired Nov 30, 2026)
+    "claude-2.0":                     "claude-sonnet-5-6",
+    "claude-2.1":                     "claude-sonnet-5-6",
+    "claude-3-opus-20240229":         "claude-opus-5-6",
+    "claude-3-sonnet-20240229":       "claude-sonnet-5-6",
+    "claude-3-haiku-20240307":        "claude-haiku-5-5",
+    "claude-3-5-sonnet-20240620":     "claude-sonnet-5-6",
+    "claude-3-5-sonnet-20241022":     "claude-sonnet-5-6",
+    "claude-3-5-haiku-20241022":      "claude-haiku-5-5",
+    "claude-haiku-3-5":               "claude-haiku-5-5",
+    "claude-opus-4":                  "claude-opus-5-6",
+    "claude-opus-4-1":                "claude-opus-5-6",
+    "claude-opus-4-5":                "claude-opus-5-6",
+    "claude-sonnet-4":                "claude-sonnet-5-6",
+    "claude-sonnet-4-5":              "claude-sonnet-5-6",
+    "claude-haiku-4-5":               "claude-haiku-5-5",
+    "claude-fable-5":                 "claude-fable-5-2",
+
+    # Google Gemini (Gemini 4 Argon auto-routed to Carbon Dec 15, 2026)
+    "gemini-1.0-pro":                 "gemini-3.8-flash",
+    "gemini-1.5-pro":                 "gemini-4-carbon",
+    "gemini-1.5-pro-002":             "gemini-4-carbon",
+    "gemini-1.5-flash":               "gemini-3.5-flash-lite",
+    "gemini-1.5-flash-002":           "gemini-3.5-flash-lite",
+    "gemini-2.0-flash":               "gemini-3.5-flash-lite",
+    "gemini-2.5-pro":                 "gemini-4-carbon",
+    "gemini-2.5-flash":               "gemini-3.8-flash",
+    "gemini-2.5-flash-lite":          "gemini-3.5-flash-lite",
+    "gemini-4-argon":                 "gemini-4-carbon",
+
+    # Groq (retired 2026 / moved off free & developer tiers)
+    "llama-3.1-8b-instant":           "openai/gpt-oss-20b",
+    "llama-3.1-70b-versatile":        "openai/gpt-oss-120b",
+    "llama-3.3-70b-versatile":        "openai/gpt-oss-120b",
+    "meta-llama/llama-4-maverick-17b-128e-instruct": "openai/gpt-oss-120b",
+    "meta-llama/llama-4-scout-17b-16e-instruct":     "openai/gpt-oss-120b",
+    "meta-llama/llama-guard-4-12b":   "openai/gpt-oss-safeguard-20b",
+    "qwen/qwen3-32b":                 "qwen/qwen3.8-27b",
+    "qwen/qwen3.6-27b":               "qwen/qwen3.8-27b",
+    "moonshotai/kimi-k2-instruct-0905": "openai/gpt-oss-120b",
+
+    # Perplexity (legacy Sonar Pro / Reasoning Pro retired Sept 27, 2026)
+    "sonar-pro":                      "perplexity/sonar",
+    "sonar-reasoning-pro":            "perplexity/sonar",
+    "sonar-reasoning":                "perplexity/sonar",
+    "sonar":                          "perplexity/sonar",
+
+    # Moonshot (legacy v1)
+    "moonshot-v1-8k":                 "kimi-k3.2-flash",
+    "moonshot-v1-32k":                "kimi-k3.2-flash",
+    "moonshot-v1-128k":               "kimi-k3.1-pro",
+    "kimi-k2":                        "kimi-k3.1-pro",
+
+    # DeepSeek
+    "deepseek-coder":                 "deepseek-flash",
+    "deepseek-chat":                  "deepseek-flash",
+    "deepseek-reasoner":              "deepseek-v4-pro",
+}
+
+
+def resolve_deprecated_model(model_name: str) -> str:
+    """Return the current stable replacement for a retired model ID, else unchanged."""
+    if not model_name:
+        return model_name
+    return DEPRECATED_MODEL_MAP.get(model_name.strip().lower(), model_name)
+
+
+# ---------------
 # Per-model pricing table
 # Prices are USD per 1 M tokens (input_rate, output_rate).
-# Source: official provider pricing pages as of June 2026.
+# Source: official provider pricing pages as of January 2027.
 #   Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
 #   OpenAI:    https://openai.com/api/pricing/
 #   Google:    https://ai.google.dev/gemini-api/docs/pricing
+#   Mistral:   https://docs.mistral.ai/
+#   DeepSeek:  https://api-docs.deepseek.com/
+#   Moonshot:  https://platform.moonshot.ai/
 # NOTE: Anthropic model_used values come back from the API as the canonical
-# IDs above (e.g. "claude-sonnet-4-6"). The prefix-match fallback in
-# calculate_cost() also covers dated/snapshot variants if Anthropic adds them.
+# IDs above (e.g. "claude-sonnet-5-6"). The prefix-match fallback in
+# calculate_cost() also covers dated/snapshot variants if providers add them.
 # ---------------
 
 # fmt: off
 MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     # -- OpenAI --------
-    # Current generation (Jun 2026) -- see https://openai.com/api/pricing/
+    # Current generation (Jan 2027) -- see https://openai.com/api/pricing/ (short context <=272K)
+    "gpt-6.3-astra":                   (8.00,   40.00),
+    "gpt-6.2-sol":                     (2.00,   10.00),
+    "gpt-6.1-terra":                   (1.00,    5.00),
+    "gpt-6-luna":                      (0.10,    0.50),
+
+    # Previous / transitioning generation (kept for historical logs & active keys)
     "gpt-5.5":                         (5.00,   30.00),
     "gpt-5.5-pro":                     (30.00, 180.00),
     "gpt-5.4":                         (2.50,   15.00),
@@ -314,16 +429,23 @@ MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     "o3-mini":                         (1.10,    4.40),
 
     # -- Anthropic ------
-    # Current generation (Jun 2026) -- see https://platform.claude.com/docs/en/about-claude/pricing
+    # Current generation (Jan 2027) -- see https://platform.claude.com/docs/en/about-claude/pricing
+    "claude-fable-5-2":                (8.00,   40.00),
+    "claude-mythos-5-2":               (8.00,   40.00),   # limited availability
+    "claude-opus-5-6":                 (4.00,   20.00),
+    "claude-sonnet-5-6":               (2.00,   10.00),
+    "claude-haiku-5-5":                (0.10,    0.50),   # <=100K input tokens ($0.50/$2.50 >100K)
+
+    # Previous / transitioning generation
     "claude-fable-5":                  (10.00,  50.00),
     "claude-mythos-5":                 (10.00,  50.00),   # limited availability (Project Glasswing)
     "claude-mythos-preview":           (10.00,  50.00),   # limited availability (Project Glasswing)
     "claude-opus-4-8":                 (5.00,   25.00),
     "claude-opus-4-7":                 (5.00,   25.00),
     "claude-opus-4-6":                 (5.00,   25.00),
-    "claude-opus-4-5":                 (5.00,   25.00),
+    "claude-opus-4-5":                 (5.00,   25.00),   # retiring Jan 22, 2027
     "claude-sonnet-4-6":               (3.00,   15.00),
-    "claude-sonnet-4-5":               (3.00,   15.00),
+    "claude-sonnet-4-5":               (3.00,   15.00),   # retired Nov 30, 2026
     "claude-haiku-4-5":                (1.00,    5.00),
 
     # Deprecated / retired (kept so historical usage logs still price correctly)
@@ -341,7 +463,15 @@ MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     "claude-2.0":                      (8.00,   24.00),
 
     # -- Google Gemini --------------
-    # Current generation (Jun 2026), standard ≤200K-token rate -- see https://ai.google.dev/gemini-api/docs/pricing
+    # Current generation (Jan 2027) -- see https://ai.google.dev/gemini-api/docs/pricing
+    "gemini-4-carbon":                 (4.00,   20.00),   # standard rate effective Dec 1, 2026
+    "gemini-4-argon":                  (4.00,   20.00),   # deprecated Dec 15, 2026 -> routes to carbon
+    "gemini-helium":                   (1.50,    7.50),
+    "gemini-3.8-flash":                (1.50,    7.50),   # standard rate effective Jan 1, 2027
+    "gemini-3.7-flash":                (1.50,    7.50),   # standard rate effective Jan 1, 2027
+    "gemini-3.5-flash-lite":           (0.30,    2.50),
+
+    # Previous / legacy (kept so historical usage logs still price correctly)
     "gemini-3.1-pro":                  (2.00,   12.00),
     "gemini-3.1-pro-preview":          (2.00,   12.00),
     "gemini-3.5-flash":                (1.50,    9.00),
@@ -350,8 +480,6 @@ MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     "gemini-2.5-pro":                  (1.25,   10.00),
     "gemini-2.5-flash":                (0.30,    2.50),
     "gemini-2.5-flash-lite":           (0.10,    0.40),
-
-    # Legacy (kept so historical usage logs still price correctly)
     "gemini-1.5-pro":                  (1.25,    5.00),
     "gemini-1.5-pro-002":              (1.25,    5.00),
     "gemini-1.5-flash":                (0.075,   0.30),
@@ -360,6 +488,11 @@ MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     "gemini-2.0-flash":                (0.10,    0.40),
 
     # -- Groq ----------
+    "openai/gpt-oss-120b":             (0.33,    0.71),
+    "openai/gpt-oss-20b":              (0.17,    0.36),
+    "openai/gpt-oss-safeguard-20b":    (0.17,    0.36),
+    "qwen/qwen3.8-27b":                (0.50,    3.00),
+    # Legacy / Enterprise-only
     "llama-3.3-70b-versatile":         (0.59,    0.79),
     "llama-3.1-8b-instant":            (0.05,    0.08),
     "llama-3.1-70b-versatile":         (0.59,    0.79),
@@ -367,13 +500,23 @@ MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     "gemma2-9b-it":                    (0.20,    0.20),
 
     # -- Mistral --------
-    "mistral-large-latest":            (2.00,    6.00),
+    # Current generation (Jan 2027)
+    "mistral-large-4":                 (0.70,    2.10),
+    "mistral-large-4-0":               (0.70,    2.10),
+    "mistral-large-latest":            (0.70,    2.10),
+    "mistral-5-flash":                 (0.21,    0.60),
+    "mistral-5-nano":                  (0.105,   0.30),
+    "mistral-small-latest":            (0.15,    0.60),
+    "mistral-small-2603":              (0.15,    0.60),
+    "mistral-small-4-0-26-03":         (0.15,    0.60),
+    "magistral-medium":                (2.00,    5.00),
+    "magistral-small":                 (0.50,    1.50),
+    "codestral-latest":                (0.20,    0.60),
+    # Legacy
     "mistral-medium-latest":           (2.75,    8.10),
-    "mistral-small-latest":            (0.20,    0.60),
     "open-mistral-7b":                 (0.25,    0.25),
     "open-mixtral-8x7b":               (0.70,    0.70),
     "open-mixtral-8x22b":              (2.00,    6.00),
-    "codestral-latest":                (0.20,    0.60),
 
     # -- Together AI -------
     "meta-llama/meta-llama-3.1-70b-instruct-turbo":  (0.88,  0.88),
@@ -383,16 +526,40 @@ MODEL_PRICES: Dict[str, Tuple[float, float]] = {
     "qwen/qwen2.5-72b-instruct-turbo":               (1.20,  1.20),
 
     # -- DeepSeek -------
+    # Current generation (Jan 2027) -- peak rates (off-peak is 50% lower)
+    "deepseek-v4-pro":                 (1.32,    3.96),
+    "deepseek-flash":                  (0.30,    1.20),
+    # Legacy (kept for historical logs)
     "deepseek-chat":                   (0.27,    1.10),
     "deepseek-reasoner":               (0.55,    2.19),
     "deepseek-coder":                  (0.27,    1.10),
 
     # -- Moonshot (Kimi) ------------
+    "kimi-k3.1-pro":                   (2.00,   10.00),
+    "kimi-k3.1-pro-highspeed":         (4.00,   20.00),
+    "kimi-k3":                         (3.00,   15.00),
+    "kimi-k3.2-flash":                 (0.30,    1.20),
+    # Legacy
     "moonshot-v1-8k":                  (1.63,    1.63),
     "moonshot-v1-32k":                 (3.26,    3.26),
     "moonshot-v1-128k":                (8.14,    8.14),
 
+    # -- Qianwen / Qwen (Alibaba) --------
+    "qwen3.8-max":                     (2.00,    6.00),
+    "qwen3.7-max":                     (2.50,    7.50),
+    "qwen3.7-plus":                    (0.40,    1.60),
+    "qwen3.8-flash":                   (0.15,    0.47),
+    "qwen3.8-omni-flash":              (0.15,    0.47),
+    "qwen3.8-27b":                     (0.50,    3.00),
+
+    # -- Zhipu (Z.ai / GLM) --------
+    "glm-5.4":                         (1.40,    4.40),
+    "glm-5.3":                         (1.40,    4.40),
+    "glm-5.3-flash":                   (0.15,    0.50),
+    "glm-5.3-flashx":                  (0.37,    1.25),
+
     # -- Cohere ---------
+    "command-a-03-2025":               (2.50,   10.00),
     "command-r-plus":                  (2.50,   10.00),
     "command-r":                       (0.15,    0.60),
     "command":                         (1.00,    2.00),
@@ -2168,7 +2335,7 @@ MEDIA_PROVIDER_DEFAULT_MODELS: Dict[ProviderType, List[str]] = {
     ProviderType.MINIMAX: ["video-01", "video-01-live"],
     ProviderType.COMFYUI_LOCAL: ["wan2.1", "ltx-video", "hunyuan-video", "custom"],
     ProviderType.ELEVENLABS: ["eleven_multilingual_v2", "eleven_turbo_v2", "eleven_flash_v2"],
-    ProviderType.OPENAI_TTS: ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"],
+    ProviderType.OPENAI_TTS: ["gpt-realtime-2.1-mini", "tts-1", "tts-1-hd", "gpt-4o-mini-tts"],  # tts-1/tts-1-hd/gpt-4o-mini-tts retiring Jan 6, 2027
     ProviderType.KOKORO: ["kokoro-v0.19", "kokoro-v1.0"],
     ProviderType.EDGE_TTS: ["en-US-AriaNeural", "en-US-GuyNeural", "zh-CN-XiaoxiaoNeural"],
     ProviderType.MUSICGEN: ["musicgen-large", "musicgen-medium", "musicgen-small", "musicgen-melody"],
@@ -2793,7 +2960,7 @@ class ModelService:
                 # the provider reports (e.g. OpenRouter exposes hundreds of models).
                 if not base_url:
                     ids = [m for m in ids
-                           if any(x in m.lower() for x in ['gpt-4o', 'gpt-4', 'gpt-3.5', 'o1', 'o3'])]
+                           if any(x in m.lower() for x in ['gpt-6', 'gpt-5', 'gpt-4.1', 'gpt-4o', 'gpt-4', 'o1', 'o3', 'o4'])]
                 return sorted(ids)
 
             # -- ANTHROPIC -------------
@@ -2875,14 +3042,11 @@ class ModelService:
                 return sorted([m.id for m in models.data])
 
             # -- PERPLEXITY -------------
-            # Perplexity has no public /models endpoint -- return curated list
+            # Perplexity retired legacy sonar-pro/sonar-reasoning-pro on Sept 27, 2026
             elif provider == ProviderType.PERPLEXITY:
                 return [
-                    "sonar-pro",
-                    "sonar",
-                    "sonar-reasoning-pro",
-                    "sonar-reasoning",
-                    "r1-1776",
+                    "perplexity/sonar",
+                    "perplexity/hydra-1-flash",
                 ]
 
             # -- COHERE ------
@@ -2936,26 +3100,22 @@ class ModelService:
             # No public /models endpoint -- return curated list
             elif provider == ProviderType.QIANWEN:
                 return [
-                    "qwen-max",
-                    "qwen-plus",
-                    "qwen-turbo",
-                    "qwen-long",
-                    "qwen2.5-72b-instruct",
-                    "qwen2.5-32b-instruct",
-                    "qwen2.5-14b-instruct",
-                    "qwen2.5-7b-instruct",
+                    "qwen3.8-max",
+                    "qwen3.7-max",
+                    "qwen3.7-plus",
+                    "qwen3.8-flash",
+                    "qwen3.8-omni-flash",
+                    "qwen3.8-27b",
                 ]
 
             # -- ZHIPU (ChatGLM) --------
             # No public /models endpoint -- return curated list
             elif provider == ProviderType.ZHIPU:
                 return [
-                    "glm-4-plus",
-                    "glm-4",
-                    "glm-4-air",
-                    "glm-4-flash",
-                    "glm-4-long",
-                    "chatglm_turbo",
+                    "glm-5.4",
+                    "glm-5.3",
+                    "glm-5.3-flash",
+                    "glm-5.3-flashx",
                 ]
 
             # -- AZURE OPENAI -----------
@@ -3215,67 +3375,60 @@ class ModelService:
         """Get current curated defaults when live API fetch fails."""
         defaults = {
             ProviderType.OPENAI: [
-                "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano",
-                "gpt-5.3-codex", "o4-mini", "gpt-4.1", "gpt-4o",
+                "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna",
             ],
             ProviderType.ANTHROPIC: [
-                "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5",
-                "claude-opus-4-7", "claude-opus-4-5", "claude-sonnet-4-5",
+                "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5",
             ],
             ProviderType.GEMINI: [
-                "gemini-3.1-pro", "gemini-3.5-flash", "gemini-3.1-flash-lite",
-                "gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
+                "gemini-4-carbon", "gemini-3.8-flash", "gemini-helium", "gemini-3.5-flash-lite",
             ],
             ProviderType.GROQ: [
-                "llama-3.3-70b-versatile", "llama-3.1-8b-instant",
-                "mixtral-8x7b-32768", "gemma2-9b-it",
-                "deepseek-r1-distill-llama-70b",
+                "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b",
+                "openai/gpt-oss-safeguard-20b",
             ],
             ProviderType.MISTRAL: [
-                "mistral-large-latest", "mistral-small-latest",
-                "codestral-latest", "open-mistral-nemo",
+                "mistral-large-latest", "mistral-5-flash", "mistral-small-latest",
+                "mistral-5-nano", "codestral-latest", "magistral-medium", "magistral-small",
             ],
             ProviderType.TOGETHER: [
+                "deepseek-ai/DeepSeek-V4.1-Flash",
+                "Qwen/Qwen3.8-27B",
+                "Qwen/Qwen3.5-9B",
                 "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-                "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
-                "Qwen/Qwen2.5-72B-Instruct-Turbo",
-                "deepseek-ai/DeepSeek-R1",
-                "mistralai/Mixtral-8x7B-Instruct-v0.1",
+                "meta-llama/Llama-3.1-8B-Instruct-Turbo",
             ],
             ProviderType.FIREWORKS: [
+                "accounts/fireworks/models/deepseek-v4p1-flash",
+                "accounts/fireworks/models/qwen3p8-max",
                 "accounts/fireworks/models/llama-v3p3-70b-instruct",
-                "accounts/fireworks/models/llama-v3p1-8b-instruct",
-                "accounts/fireworks/models/mixtral-8x7b-instruct",
-                "accounts/fireworks/models/deepseek-r1",
             ],
             ProviderType.PERPLEXITY: [
-                "sonar-pro", "sonar", "sonar-reasoning-pro", "sonar-reasoning", "r1-1776",
+                "perplexity/sonar", "perplexity/hydra-1-flash",
             ],
             ProviderType.COHERE: [
-                "command-r-plus", "command-r", "command-a-03-2025",
+                "command-a-plus-05-2026", "command-a-03-2025",
             ],
             ProviderType.AI21: [
                 "jamba-1.5-large", "jamba-1.5-mini", "jamba-instruct",
             ],
             ProviderType.MOONSHOT: [
-                "moonshot-v1-128k", "moonshot-v1-32k", "moonshot-v1-8k",
+                "kimi-k3.1-pro", "kimi-k3", "kimi-k3.2-flash",
             ],
             ProviderType.DEEPSEEK: [
-                "deepseek-chat", "deepseek-reasoner",
+                "deepseek-v4-pro", "deepseek-flash",
             ],
             ProviderType.QIANWEN: [
-                "qwen-max", "qwen-plus", "qwen-turbo",
-                "qwen2.5-72b-instruct", "qwen2.5-32b-instruct",
+                "qwen3.8-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-27b",
             ],
             ProviderType.ZHIPU: [
-                "glm-4-plus", "glm-4", "glm-4-air", "glm-4-flash",
+                "glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx",
             ],
             ProviderType.AZURE_OPENAI: [
-                "gpt-4o", "gpt-4", "gpt-35-turbo",
+                "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna",
             ],
             ProviderType.LOCAL: [
-                "llama3.2", "llama3.1", "mistral", "qwen2.5", "phi4", "deepseek-r1",
+                "deepseek-r1", "llama3.3", "qwen3", "mistral", "gemma3", "phi4",
             ],
         }
         if provider in defaults:

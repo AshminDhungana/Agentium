@@ -434,13 +434,19 @@ class InitializationService:
     def _default_model_for_provider(self, provider: str) -> str:
         """Return a sensible default model name for a provider."""
         defaults = {
-            "openai": "gpt-4o",
-            "anthropic": "claude-3-5-sonnet-20241022",
-            "google": "gemini-1.5-pro",
-            "groq": "llama-3.1-70b-versatile",
-            "deepseek": "deepseek-chat",
+            "openai": "gpt-6.2-sol",
+            "anthropic": "claude-sonnet-5-6",
+            "google": "gemini-3.8-flash",
+            "gemini": "gemini-3.8-flash",
+            "groq": "openai/gpt-oss-120b",
+            "mistral": "mistral-large-latest",
+            "deepseek": "deepseek-flash",
+            "moonshot": "kimi-k3.1-pro",
+            "cohere": "command-a-03-2025",
+            "qianwen": "qwen3.8-max",
+            "zhipu": "glm-5.4",
         }
-        return defaults.get(provider.lower(), "gpt-4o")
+        return defaults.get(provider.lower(), "gpt-6.2-sol")
 
     async def run_genesis_protocol(
         self,

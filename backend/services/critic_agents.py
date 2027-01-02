@@ -82,7 +82,7 @@ class CriticService:
     """
 
     DEFAULT_MAX_RETRIES = 5
-    CRITIC_DEFAULT_MODEL = "openai:gpt-4o-mini"
+    CRITIC_DEFAULT_MODEL = "openai:gpt-6-luna"
 
     # -------------------------------------------------------------------------
     # Spawn / terminate

@@ -4,10 +4,10 @@ Manual Critic Verification Script
 
 Tests critic agents against real LLM models for qualitative verification.
 Usage:
-    python scripts/verify_critics.py --type code --model openai:gpt-4o-mini
-    python scripts/verify_critics.py --type output --model anthropic:claude-3-haiku
-    python scripts/verify_critics.py --type plan --model openai:gpt-4o
-    python scripts/verify_critics.py --type all --model openai:gpt-4o-mini
+    python scripts/verify_critics.py --type code --model openai:gpt-6-luna
+    python scripts/verify_critics.py --type output --model anthropic:claude-haiku-5-5
+    python scripts/verify_critics.py --type plan --model openai:gpt-6.2-sol
+    python scripts/verify_critics.py --type all --model openai:gpt-6-luna
 """
 import argparse
 import asyncio
@@ -131,8 +131,8 @@ def main():
     parser = argparse.ArgumentParser(description="Manual Critic Verification")
     parser.add_argument("--type", choices=["code", "output", "plan", "all"], default="all",
                         help="Critic type to test")
-    parser.add_argument("--model", default="openai:gpt-4o-mini",
-                        help="Model to use (e.g., openai:gpt-4o-mini, anthropic:claude-3-haiku)")
+    parser.add_argument("--model", default="openai:gpt-6-luna",
+                        help="Model to use (e.g., openai:gpt-6-luna, anthropic:claude-haiku-5-5)")
     parser.add_argument("--interactive", action="store_true",
                         help="Interactive mode (not yet implemented)")
     

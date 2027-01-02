@@ -4,17 +4,17 @@ from backend.main import app
 client = TestClient(app)
 
 EXPECTED = {
-    "openai": ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"],
-    "anthropic": ["claude-opus-4-8", "claude-sonnet-5", "claude-fable-5", "claude-haiku-4-5"],
-    "gemini": ["gemini-3.5-pro", "gemini-3.5-flash", "gemini-3.5-flash-lite"],
-    "groq": ["llama-4-scout-17b-16e-instruct", "llama-4-maverick-17b-128e-instruct", "deepseek-r1-distill-llama-70b"],
-    "mistral": ["mistral-medium-latest", "mistral-small-latest", "codestral-latest"],
-    "together": ["Qwen/Qwen3.7-Max", "deepseek-ai/DeepSeek-V4-Pro", "meta-llama/Llama-3.3-70B-Instruct-Turbo"],
-    "cohere": ["command-a-plus-05-2026", "command-a-03-2025", "command-a-reasoning-08-2025"],
-    "moonshot": ["kimi-k2", "moonshot-v1-32k", "moonshot-v1-128k"],
-    "deepseek": ["deepseek-chat", "deepseek-reasoner"],
-    "azure_openai": ["gpt-5.6", "gpt-5.6-terra", "gpt-5.6-luna"],
-    "local": ["llama3.3", "qwen2.5", "gemma2", "mistral"],
+    "openai": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"],
+    "anthropic": ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5"],
+    "gemini": ["gemini-4-carbon", "gemini-3.8-flash", "gemini-helium", "gemini-3.5-flash-lite"],
+    "groq": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+    "mistral": ["mistral-large-latest", "mistral-5-flash", "mistral-small-latest", "codestral-latest"],
+    "together": ["deepseek-ai/DeepSeek-V4.1-Flash", "Qwen/Qwen3.8-27B", "meta-llama/Llama-3.3-70B-Instruct-Turbo"],
+    "cohere": ["command-a-plus-05-2026", "command-a-03-2025"],
+    "moonshot": ["kimi-k3.1-pro", "kimi-k3", "kimi-k3.2-flash"],
+    "deepseek": ["deepseek-v4-pro", "deepseek-flash"],
+    "azure_openai": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"],
+    "local": ["deepseek-r1", "llama3.3", "qwen3", "mistral"],
 }
 
 def test_provider_seeds_are_current():

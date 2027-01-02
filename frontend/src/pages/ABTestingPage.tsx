@@ -313,7 +313,7 @@ function CreateExperimentModal({
             <input
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="e.g. GPT-4o vs Claude 3.5 — Summarisation"
+              placeholder="e.g. GPT-6.2 Sol vs Claude Sonnet 5.6 — Summarisation"
               className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#0f1117] border border-slate-200 dark:border-[#1e2535] rounded-xl text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
             />
           </div>
