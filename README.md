@@ -3,8 +3,8 @@
 > Your Personal AI Agent Nation — Sovereign, Constitutional, and Fully Self-Governing.
 
 [![Status](https://img.shields.io/badge/status-public%20beta-blue)](https://github.com/AshminDhungana/Agentium)
-[![Version](https://img.shields.io/badge/version-v0.21.0--beta-blue)](https://github.com/AshminDhungana/Agentium)
-[![v1.0.0 ETA](https://img.shields.io/badge/v1.0.0%20expected-Dec%2031%2C%202026-orange)](https://github.com/AshminDhungana/Agentium)
+[![Version](https://img.shields.io/badge/version-v0.29.0--beta-blue)](https://github.com/AshminDhungana/Agentium)
+[![v1.0.0 ETA](https://img.shields.io/badge/v1.0.0%20expected-Jul%2001%2C%202027-orange)](https://github.com/AshminDhungana/Agentium)
 [![Docker](https://img.shields.io/badge/docker-ready-blue)](https://www.docker.com/)
 [![Docs](https://img.shields.io/badge/docs-OpenAPI%203.1-brightgreen)](http://localhost:8000/docs)
 
@@ -432,7 +432,7 @@ Agentium ships with two first-class SDKs, both auto-generated from the OpenAPI 3
 ### Testing, Improvement, Bug  (Ongoing)
 
 
-**🎯 v1.0.0 Target Release:** December 31, 2026
+**🎯 v1.0.0 Target Release:** July 01, 2027
 
 ---
 
